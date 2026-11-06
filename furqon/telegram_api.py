@@ -51,9 +51,9 @@ class TelegramAPI:
     def _url(self, method: str) -> str:
         return f"{self._base}/bot{self._token}/{method}"
 
-    def call(self, method: str, timeout: float = 15, **params: Any) -> Any:
+    def call(self, method: str, http_timeout: float = 15, **params: Any) -> Any:
         try:
-            r = self._s.post(self._url(method), json=params, timeout=timeout)
+            r = self._s.post(self._url(method), json=params, timeout=http_timeout)
         except requests.RequestException as e:
             # tokenni xabarga qo'shmaymiz
             raise TelegramError(f"{method}: tarmoq xatosi ({type(e).__name__})") from None
@@ -78,14 +78,14 @@ class TelegramAPI:
         params: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message", "edited_message", "callback_query"]}
         if offset is not None:
             params["offset"] = offset
-        return self.call("getUpdates", timeout=timeout + 10, **params)
+        return self.call("getUpdates", http_timeout=timeout + 10, **params)
 
     def delete_webhook(self) -> None:
         self.call("deleteWebhook", drop_pending_updates=False)
 
     def send_chat_action(self, chat_id: int, action: str = "typing") -> None:
         try:
-            self.call("sendChatAction", timeout=5, chat_id=chat_id, action=action)
+            self.call("sendChatAction", http_timeout=5, chat_id=chat_id, action=action)
         except TelegramError:
             pass  # muhim emas
 
