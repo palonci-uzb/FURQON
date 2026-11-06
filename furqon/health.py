@@ -1,0 +1,60 @@
+"""Health server: Render uyg'oq turishi va tashqi nazorat uchun."""
+from __future__ import annotations
+
+import hmac
+import time
+from datetime import datetime
+
+from flask import Flask, jsonify, request
+
+from . import STAGE, STAGE_NAME, __version__
+from .config import Config
+from .db import Database
+
+START = time.time()
+
+
+def create_app(cfg: Config, db: Database, router=None, center=None) -> Flask:
+    app = Flask("furqon")
+    if center is not None:
+        from .notify.api import create_blueprint
+        app.register_blueprint(create_blueprint(center.store, cfg.tz))
+
+    def now_local() -> str:
+        return datetime.now(cfg.tz).strftime("%Y-%m-%d %H:%M:%S")
+
+    @app.get("/")
+    def index():
+        return f"FURQON AI OS v{__version__} (stage {STAGE}: {STAGE_NAME}) ishlayapti", 200
+
+    @app.get("/health")
+    def health():
+        db_ok = db.ping()
+        body = {
+            "ok": db_ok,
+            "version": __version__,
+            "stage": STAGE,
+            "uptime_s": int(time.time() - START),
+            "db": db_ok,
+            "schema": db.schema_version() if db_ok else None,
+            "time": now_local(),
+            "tz": cfg.timezone,
+            "ai_providers": router.active_count() if router else 0,
+            "devices": len(center.store.list_devices()) if center else 0,
+            "fcm": bool(center and center.push.configured),
+        }
+        return jsonify(body), (200 if db_ok else 503)
+
+    @app.get("/tick")
+    def tick():
+        """Tashqi cron (cron-job.org / GitHub Actions) har daqiqada shu manzilni chaqiradi.
+        3-bosqichda bu yerda eslatmalar yuboriladi. Hozir faqat uyg'otadi va yurak urishini yozadi."""
+        if cfg.tick_secret:
+            given = request.args.get("key", "")
+            if not hmac.compare_digest(given, cfg.tick_secret):
+                return jsonify({"ok": False, "error": "forbidden"}), 403
+        db.set_setting("last_tick", now_local())
+        stats = center.dispatcher.tick() if center is not None else {}
+        return jsonify({"ok": True, "time": now_local(), "stats": stats}), 200
+
+    return app

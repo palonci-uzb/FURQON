@@ -1,0 +1,77 @@
+# FURQON AI provayderlari. Tartib = ustuvorlik: birinchisi sinab ko'riladi,
+# limit yoki xato bo'lsa keyingisiga o'tadi. Kaliti .env'da yo'q provayder o'zi o'chirilgan hisoblanadi.
+#
+# MUHIM: model nomlari tez-tez o'zgaradi. Tekshirish uchun:  python tools/list_models.py
+# Yangi provayder qo'shish: pastdagi blokni nusxalang. Kod o'zgartirish shart emas.
+# Faqat OpenAI formatidagi (chat/completions) provayderlar qo'llab-quvvatlanadi.
+#
+# tiers:  fast  = tez va arzon (oddiy suhbat)
+#         smart = kuchliroq (tahlil, rejalar)
+#         vision = rasm o'qiy oladigan model (ixtiyoriy)
+
+settings:
+  strategy: priority        # priority = tartib bo'yicha | round_robin = yukni teng taqsimlash
+  budget_seconds: 45        # bitta savol uchun hamma urinishlarga umumiy vaqt
+  max_attempts: 8           # bitta savol uchun eng ko'pi bilan nechta provayder sinab ko'riladi
+
+providers:
+  - name: groq
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+    timeout: 25
+    models:
+      fast: llama-3.1-8b-instant
+      smart: llama-3.3-70b-versatile
+      vision: meta-llama/llama-4-scout-17b-16e-instruct
+
+  - name: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    key_env: GEMINI_API_KEY
+    timeout: 30
+    models:
+      fast: gemini-2.5-flash-lite
+      smart: gemini-2.5-flash
+      vision: gemini-2.5-flash
+
+  - name: cerebras
+    base_url: https://api.cerebras.ai/v1
+    key_env: CEREBRAS_API_KEY
+    timeout: 25
+    models:
+      fast: llama3.1-8b
+      smart: llama-3.3-70b
+
+  - name: openrouter
+    base_url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_KEY
+    timeout: 40
+    models:
+      fast: meta-llama/llama-3.2-3b-instruct:free
+      smart: meta-llama/llama-3.3-70b-instruct:free
+
+  - name: mistral
+    base_url: https://api.mistral.ai/v1
+    key_env: MISTRAL_API_KEY
+    timeout: 30
+    models:
+      fast: mistral-small-latest
+      smart: mistral-small-latest
+      vision: pixtral-12b-2409
+
+  - name: github
+    base_url: https://models.github.ai/inference
+    key_env: GITHUB_MODELS_TOKEN
+    timeout: 30
+    models:
+      fast: openai/gpt-4o-mini
+      smart: openai/gpt-4o-mini
+      vision: openai/gpt-4o-mini
+
+  # --- yangi provayder shabloni (qo'shish uchun # belgisini olib tashlang) ---
+  # - name: mening_provayderim
+  #   base_url: https://.../v1
+  #   key_env: MENING_KALITIM
+  #   timeout: 30
+  #   models:
+  #     fast: model-nomi
+  #     smart: model-nomi

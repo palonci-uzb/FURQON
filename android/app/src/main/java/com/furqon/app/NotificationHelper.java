@@ -1,0 +1,79 @@
+package com.furqon.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+
+/** Bildirishnoma kanallari va eslatma bildirishnomasi. */
+final class NotificationHelper {
+    static final String CH_REMINDER = "reminders";
+    static final String CH_ALARM = "alarms";
+    static final String CH_INFO = "info";
+
+    private NotificationHelper() {}
+
+    static void createChannels(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel rem = new NotificationChannel(CH_REMINDER, "Eslatmalar", NotificationManager.IMPORTANCE_HIGH);
+        rem.setDescription("Vaqti kelgan eslatmalar");
+        rem.enableVibration(true);
+        NotificationChannel alarm = new NotificationChannel(CH_ALARM, "Budilnik", NotificationManager.IMPORTANCE_HIGH);
+        alarm.setDescription("Budilnik jiringlayotganda");
+        alarm.setSound(null, null);          // tovushni AlarmService o'zi chaladi
+        alarm.enableVibration(false);
+        alarm.setBypassDnd(true);
+        NotificationChannel info = new NotificationChannel(CH_INFO, "Boshqa xabarlar", NotificationManager.IMPORTANCE_DEFAULT);
+        nm.createNotificationChannel(rem);
+        nm.createNotificationChannel(alarm);
+        nm.createNotificationChannel(info);
+    }
+
+    static boolean enabled(Context c) {
+        return c.getSystemService(NotificationManager.class).areNotificationsEnabled();
+    }
+
+    static int idFor(String key) {
+        return key.hashCode() & 0x7fffffff;
+    }
+
+    static PendingIntent openApp(Context c) {
+        return PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static PendingIntent action(Context c, String act, ScheduleItem it, int salt) {
+        Intent i = new Intent(c, ActionReceiver.class).setAction(act)
+            .setData(Uri.parse("furqon://action/" + act + "/" + idFor(it.key)))
+            .putExtra("key", it.key).putExtra("sid", it.serverId).putExtra("title", it.title)
+            .putExtra("body", it.body).putExtra("prio", it.priority);
+        return PendingIntent.getBroadcast(c, idFor(it.key) + salt, i,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Eslatma/xabar ko'rsatadi. nag=true: takroriy eslatish (har safar yangi bildirishnoma). */
+    static void showReminder(Context c, ScheduleItem it, boolean nag) {
+        if (!enabled(c)) {
+            AppLog.add(c, "Bildirishnoma ko'rsatilmadi: ruxsat yo'q (" + it.title + ")");
+            return;
+        }
+        String channel = it.kind.equals("info") ? CH_INFO : CH_REMINDER;
+        Notification.Builder b = new Notification.Builder(c, channel)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(it.title)
+            .setContentText(it.body.isEmpty() ? "Eslatma" : it.body)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(openApp(c))
+            .setWhen(System.currentTimeMillis())
+            .addAction(0, "Bajarildi", action(c, ActionReceiver.ACTION_DONE, it, 1))
+            .addAction(0, "10 daqiqadan keyin", action(c, ActionReceiver.ACTION_SNOOZE, it, 2));
+        if (!it.body.isEmpty()) b.setStyle(new Notification.BigTextStyle().bigText(it.body));
+        c.getSystemService(NotificationManager.class).notify(idFor(it.key + (nag ? "|nag" + System.currentTimeMillis() : "")),
+            b.build());
+        AppLog.add(c, (nag ? "Qayta eslatma: " : "Eslatma: ") + it.title);
+    }
+}
