@@ -14,11 +14,18 @@ from .db import Database
 START = time.time()
 
 
-def create_app(cfg: Config, db: Database, router=None, center=None) -> Flask:
+def create_app(cfg: Config, db: Database, router=None, center=None, ticks=None, control=None) -> Flask:
     app = Flask("furqon")
+    from .secure.ratelimit import install_security
+    install_security(app)
     if center is not None:
         from .notify.api import create_blueprint
         app.register_blueprint(create_blueprint(center.store, cfg.tz))
+        from .chat_api import create_blueprint as chat_blueprint
+        app.register_blueprint(chat_blueprint(center.store, cfg))
+        if control is not None:
+            from .control.api import create_blueprint as control_blueprint
+            app.register_blueprint(control_blueprint(center.store, control))
 
     def now_local() -> str:
         return datetime.now(cfg.tz).strftime("%Y-%m-%d %H:%M:%S")
@@ -55,6 +62,11 @@ def create_app(cfg: Config, db: Database, router=None, center=None) -> Flask:
                 return jsonify({"ok": False, "error": "forbidden"}), 403
         db.set_setting("last_tick", now_local())
         stats = center.dispatcher.tick() if center is not None else {}
+        for name, fn in (ticks or {}).items():        # xotira tahlili, rejali xabarlar: Render uxlab qolsa ham ishlaydi
+            try:
+                stats[name] = fn()
+            except Exception:  # noqa: BLE001
+                stats[name] = "xato"
         return jsonify({"ok": True, "time": now_local(), "stats": stats}), 200
 
     return app

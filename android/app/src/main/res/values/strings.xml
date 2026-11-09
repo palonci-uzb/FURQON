@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FURQON</string>
-    <string name="accessibility_desc">FURQON boshqa ilovalarni siz so\'raganda ochish va boshqarish uchun. Hozircha hech narsani o\'qimaydi.</string>
+    <string name="accessibility_desc">FURQON faqat siz Telegramdan so\'raganingizda ekran rasmini olish va «Bosh ekran»/«Orqaga» tugmalarini bosish uchun. Ekrandagi matnni o\'qimaydi, siz yozganlarni ko\'rmaydi.</string>
 </resources>

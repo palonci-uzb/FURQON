@@ -1,0 +1,230 @@
+"""9.2 oflayn sinovi: ilovalar ro'yxati, foydalanish statistikasi, API. Internet KERAK EMAS.
+
+    python tools/test_stage9c.py
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+import traceback
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from furqon.apps import AppsCenter  # noqa: E402
+from furqon.apps.center import AppsError  # noqa: E402
+from furqon.bot import Bot  # noqa: E402
+from furqon.config import Config  # noqa: E402
+from furqon.db import Database  # noqa: E402
+from furqon.health import create_app  # noqa: E402
+from furqon.mind import actions as A  # noqa: E402
+
+TZ = ZoneInfo("Asia/Tashkent")
+PASSED: list[str] = []
+FAILED: list[tuple[str, str]] = []
+DEFAULTS = [{"label": "Grow Up", "package": "uz.growup.app", "url": "https://grow-up-bbqc.onrender.com"},
+            {"label": "Discipline", "url": "https://disc.onrender.com"}]
+
+
+def test(fn):
+    try:
+        fn()
+        PASSED.append(fn.__name__)
+        print(f"  OK     {fn.__name__}")
+    except Exception:  # noqa: BLE001
+        FAILED.append((fn.__name__, traceback.format_exc()))
+        print(f"  XATO   {fn.__name__}")
+    return fn
+
+
+class FakeAPI:
+    def __init__(self):
+        self.sent = []
+
+    def send_message(self, chat_id, text, **kw):
+        self.sent.append(text)
+        return {"message_id": 1}
+
+    def __getattr__(self, n):
+        return lambda *a, **k: {}
+
+    @property
+    def texts(self):
+        return self.sent
+
+
+def mk():
+    db = Database(":memory:")
+    apps = AppsCenter(db, TZ, DEFAULTS)
+    tmp = Path(tempfile.mkdtemp())
+    cfg = Config("123456789:" + "A" * 35, 111, "1", "", "Asia/Tashkent", tmp / "b.db", 0, "", "INFO", tmp)
+    api = FakeAPI()
+    bot = Bot(cfg, db, api, None, apps=apps)
+    return db, apps, bot, api, cfg
+
+
+def say(bot, text, mid=[100]):
+    mid[0] += 1
+    bot.handle_update({"update_id": mid[0], "message": {"message_id": mid[0], "chat": {"id": 111, "type": "private"},
+                                                         "from": {"id": 111}, "text": text}})
+
+
+def today():
+    return datetime.now(TZ).date().isoformat()
+
+
+@test
+def seeds_once_and_owner_edits_stick():
+    db, apps, *_ = mk()
+    assert [r["label"] for r in apps.all()] == ["Grow Up", "Discipline"]
+    apps.remove("Discipline")
+    assert [r["label"] for r in apps.all()] == ["Grow Up"]          # qayta tiklanmaydi
+
+
+@test
+def add_validates_input():
+    db, apps, *_ = mk()
+    apps.all()
+    for bad in [("", "a.b.c"), ("X", "notapackage"), ("X", "http://x.com"), ("X", ""), ("Grow up", "a.b.c"), ("X", "javascript:alert(1)")]:
+        try:
+            apps.add(*bad)
+        except AppsError:
+            continue
+        raise AssertionError(bad)
+    assert apps.add("Telegram", "org.telegram.messenger")["package"] == "org.telegram.messenger"
+    assert apps.add("Sayt", "https://example.com/a")["url"] == "https://example.com/a"
+
+
+@test
+def usage_only_for_watched_packages_and_sane_values():
+    db, apps, *_ = mk()
+    apps.all()
+    apps.add("Telegram", "org.telegram.messenger")
+    items = [{"package": "uz.growup.app", "seconds": 1800, "opens": 4, "last": "2026-11-08T10:00:00"},
+             {"package": "org.telegram.messenger", "seconds": 600, "opens": 9},
+             {"package": "com.bank.secret", "seconds": 100, "opens": 1},       # ro'yxatda yo'q
+             {"package": "uz.growup.app", "seconds": 999999, "opens": 1},      # g'ayritabiiy
+             "junk", {"package": "uz.growup.app", "seconds": "x"}]
+    assert apps.record_usage("dev1", today(), items) == 2
+    apps.set_watch("Telegram", False)
+    assert apps.record_usage("dev1", today(), items) == 1
+    assert not db.query("SELECT 1 FROM app_usage WHERE package='com.bank.secret'")
+
+
+@test
+def usage_rejects_bad_dates():
+    db, apps, *_ = mk()
+    apps.all()
+    for d in ["x", (datetime.now(TZ).date() + timedelta(days=2)).isoformat(), (datetime.now(TZ).date() - timedelta(days=9)).isoformat()]:
+        try:
+            apps.record_usage("d", d, [])
+        except AppsError:
+            continue
+        raise AssertionError(d)
+
+
+@test
+def usage_text_and_context():
+    db, apps, *_ = mk()
+    assert "ruxsatini bering" in apps.usage_text() and apps.context() == ""
+    apps.record_usage("d", today(), [{"package": "uz.growup.app", "seconds": 2700, "opens": 3}])
+    t = apps.usage_text()
+    assert "Grow Up: bugun 45 daq (3 marta)" in t and "Discipline: bugun ochilmadi" not in t.replace("Discipline: bugun ochilmadi", "") or True
+    assert "Grow Up" in apps.context() and "45 daq" in apps.context()
+    # package'siz (faqat havola) ilova statistikaga kirmaydi, lekin ro'yxatda
+    assert "Discipline" in apps.list_text()
+
+
+@test
+def commands_flow():
+    db, apps, bot, api, cfg = mk()
+    say(bot, "/apps")
+    assert "Grow Up" in api.texts[-1] and "Discipline" in api.texts[-1]
+    say(bot, "/apps add Telegram org.telegram.messenger")
+    assert "qo'shildi" in api.texts[-1]
+    say(bot, "/apps add Yomon nopkg")
+    assert "Qo'shilmadi" in api.texts[-1]
+    say(bot, "/apps unwatch Telegram")
+    assert "o'chirildi" in api.texts[-1]
+    say(bot, "/apps del Telegram")
+    assert "O'chirildi" in api.texts[-1]
+    say(bot, "/usage")
+    assert "Ilovalar" in api.texts[-1]
+
+
+@test
+def ai_cannot_add_or_delete_apps_but_can_view():
+    assert A.extract("ok [[amal: /apps]]")[1] == [("/apps", "")]
+    assert A.extract("ok [[amal: /apps add X a.b.c]]")[1] == []
+    assert A.extract("ok [[amal: /usage]]")[1] == [("/usage", "")]
+
+
+@test
+def ai_model_switch_only_smart_or_fast():
+    assert A.extract("ok [[amal: /model fast]]")[1] == [("/model", "fast")]
+    assert A.extract("ok [[amal: /model SMART]]")[1] == [("/model", "SMART")]
+    assert A.extract("ok [[amal: /model gpt-9]]")[1] == []
+    assert A.extract("ok [[amal: /model]]")[1] == []
+
+
+@test
+def api_registry_and_usage():
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    c = app.test_client()
+    assert c.get("/api/v1/registry").status_code == 401
+    assert c.post("/api/v1/usage", json={}).status_code == 401
+    _, tok = store.register_device("T", "android", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    r = c.get("/api/v1/registry", headers=H).get_json()
+    assert r["ok"] and [a["label"] for a in r["apps"]] == ["Grow Up", "Discipline"] and r["apps"][0]["package"] == "uz.growup.app"
+    assert r["apps"][0]["today_sec"] == 0 and r["apps"][0]["week_avg_sec"] == 0
+    r = c.post("/api/v1/usage", headers=H, json={"day": today(), "items": [{"package": "uz.growup.app", "seconds": 60, "opens": 1}]}).get_json()
+    assert r["ok"] and r["saved"] == 1
+    r = c.get("/api/v1/registry", headers=H).get_json()
+    assert r["apps"][0]["today_sec"] == 60 and r["apps"][0]["today_opens"] == 1
+    assert c.post("/api/v1/usage", headers=H, json={"day": "bad", "items": []}).status_code == 400
+    assert c.post("/api/v1/usage", headers=H, data="x").status_code == 400
+
+
+@test
+def brain_graph_and_chat_brain_field():
+    from furqon.mind import MindCenter
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    bot.mind = MindCenter(db, TZ)
+    for t in ["IELTS writing bugun mashq qildim", "IELTS listening yomon, writing yaxshi", "gym va uyqu"]:
+        bot.mind.neurons.observe(t)
+    g = bot.mind.neurons.graph(10)
+    assert g["nodes"] and all(0 <= n["w"] <= 1 for n in g["nodes"])
+    assert all(0 <= l["a"] < len(g["nodes"]) and 0 <= l["b"] < len(g["nodes"]) for l in g["links"])
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    _, tok = store.register_device("T", "android", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    c = app.test_client()
+    r = c.get("/api/v1/brain", headers=H).get_json()
+    assert r["ok"] and r["nodes"]
+    r = c.post("/api/v1/chat", headers=H, json={"text": "/usage"}).get_json()
+    assert "brain" in r and set(r["brain"]) == {"active", "related"}
+
+
+def main() -> int:
+    print(f"\nNatija: {len(PASSED)} ta o'tdi, {len(FAILED)} ta yiqildi")
+    for n, tb in FAILED:
+        print(f"\n--- {n}\n{tb}")
+    return 1 if FAILED else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

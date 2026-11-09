@@ -98,6 +98,38 @@ final class Api {
         }
     }
 
+    /** Xom baytlarni yuboradi (ekran rasmi). */
+    static Result postBytes(Prefs p, String path, byte[] data, String contentType) {
+        Result r = new Result();
+        long t0 = System.currentTimeMillis();
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(p.serverUrl() + path).openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(45000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + p.token());
+            c.setRequestProperty("Content-Type", contentType);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(data.length);
+            try (OutputStream os = c.getOutputStream()) { os.write(data); }
+            r.code = c.getResponseCode();
+            InputStream is = r.code >= 400 ? c.getErrorStream() : c.getInputStream();
+            try {
+                r.json = new JSONObject(is == null ? "" : readAll(is));
+            } catch (Exception e) {
+                r.error = "javob JSON emas (HTTP " + r.code + ")";
+            }
+        } catch (Exception e) {
+            r.error = "tarmoq: " + e.getClass().getSimpleName();
+        } finally {
+            if (c != null) c.disconnect();
+            r.ms = System.currentTimeMillis() - t0;
+        }
+        return r;
+    }
+
     static Result get(Prefs p, String path) {
         return request("GET", p.serverUrl() + path, p.token(), null);
     }

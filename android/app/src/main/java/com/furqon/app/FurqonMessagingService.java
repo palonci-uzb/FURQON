@@ -23,6 +23,10 @@ public class FurqonMessagingService extends FirebaseMessagingService {
         String kind = d.containsKey("kind") ? d.get("kind") : "reminder";
         AppLog.add(this, "Push keldi: " + kind + (d.containsKey("title") ? " '" + d.get("title") + "'" : ""));
 
+        if ("command".equals(kind)) {
+            CommandRunner.runAsync(this, "push");
+            return;
+        }
         if ("sync".equals(kind)) {
             Sync.run(this, "push");
             return;

@@ -1,0 +1,32 @@
+# Render Blueprint: Dashboard > New > Blueprint > shu repo. Maxfiy qiymatlar (sync: false) o'zingiz kiritasiz.
+services:
+  - type: web
+    name: furqon
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: TIMEZONE
+        value: Asia/Tashkent
+      - key: DB_PATH
+        value: data/furqon.db
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: TICK_SECRET
+        generateValue: true
+      - key: FURQON_BRIDGE_KEY
+        sync: false
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false
+      - key: GITHUB_BACKUP_REPO
+        sync: false

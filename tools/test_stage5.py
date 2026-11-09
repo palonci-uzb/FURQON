@@ -144,7 +144,7 @@ def old_db_upgrades_keeping_data():
     db = Database(tmp)
     db.execute("INSERT INTO inbox(ts,chat_id,message_id,kind,text) VALUES('x',1,1,'text','salom')")
     db.execute("PRAGMA user_version=4")
-    for t in ("vocab", "facts", "results", "mistakes"):
+    for t in ("habit_logs", "habits", "entries", "goals", "vocab", "facts", "results", "mistakes", "outbox", "device_commands", "device_control", "traits", "ai_replies", "lessons", "neurons", "seeds", "synapses", "skills", "cmd_log", "skill_hints", "plan_draft", "plan_items", "watch_apps", "app_usage"):
         db.execute(f"DROP TABLE {t}")
     db.close()
     db2 = Database(tmp)
@@ -690,7 +690,7 @@ def bot_memory_commands():
     say(bot, "/memory")
     assert "0 so'z" in api.sent[-1] and "1 natija" in api.sent[-1] and "1 xato" in api.sent[-1]
     say(bot, "/status")
-    assert "Xotira:" in api.sent[-1] and "sxema 5" in api.sent[-1]
+    assert "Xotira:" in api.sent[-1] and f"sxema {len(MIGRATIONS)}" in api.sent[-1]
 
 
 @test

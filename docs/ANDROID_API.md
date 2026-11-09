@@ -81,3 +81,25 @@ Tasdiqlanmagan muhim bildirishnoma 5 daqiqadan keyin qayta yuboriladi (3 martaga
 
 Har biri ilova ichida alohida kartochka: nima uchun kerak, "Ruxsat berish" tugmasi, holati (✅/⚠). Holat `caps` orqali
 serverga boradi va botda `/devices` ko'rsatadi.
+
+
+## 8. Buyruqlar (8-bosqich)
+
+`caps` ga `control` (ilovada boshqaruv yoqilgan) va `screenshot` (Accessibility ulangan va Android 11+) qo'shildi.
+
+**FCM data**: `{"kind":"command","id":"12","action":"open_app"}` (parametr YO'Q).
+```
+GET  /api/v1/commands                      -> {"ok":true,"items":[{"id":12,"action":"open_maps","params":{"query":"..."},"expires":"..."}]}
+POST /api/v1/commands/<id>/result          {"status":"done|failed|denied","text":"..."}   200 | 404 | 409
+POST /api/v1/commands/<id>/screenshot      Content-Type: image/jpeg, tana = rasm (<=3 MB)  200 | 400 | 403 | 409 | 413
+```
+Server boshqaruv o'chiq yoki qurilmaga ruxsat berilmagan bo'lsa `items: []` qaytaradi. Amallar: `open_app{app}`, `open_url{url}`,
+`open_maps{query|lat,lng}`, `show_message{text}`, `status`, `screenshot`, `home`, `back`. Telefon har buyruqni yana tekshiradi,
+muddati o'tganini bajarmaydi va natijani doim `result` (yoki `screenshot`) orqali qaytaradi.
+
+## 9. Ilova chati va bosh ekran (stage 9.1)
+Hammasi `Authorization: Bearer <qurilma tokeni>`.
+- `POST /api/v1/chat` `{"text": "..."}` (1-4000 belgi) -> `{"ok":true,"messages":["...", ...]}`. Telegramdagi bilan bir xil miya (xotira, xarakter, AI amallari, kun rejasi). Javob Telegramga ketmaydi.
+- `GET /api/v1/apps` -> `{"apps":[{"name","label","icon","connected","line","sync"}]}`: ulangan ilovalar (Grow Up, Discipline...).
+- `GET /api/v1/home` -> `{"plan":{"done","total","next":{"name","time","running"}},"mind":"...","ai_ready":true}`.
+Xatolar: 401 token noto'g'ri, 503 bot hali tayyor emas, 400 matn bo'sh yoki uzun.

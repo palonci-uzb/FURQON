@@ -45,6 +45,14 @@ final class Sync {
             try {
                 flushAcks(c, p);
                 pushDeviceState(c, p);
+                if (p.controlEnabled()) CommandRunner.run(c, "sync");
+                try {
+                    AppRegistry.fetch(c);
+                    String u = UsageTracker.push(c, p);
+                    if (!u.isEmpty()) AppLog.add(c, u);
+                } catch (RuntimeException e) {
+                    AppLog.add(c, "Ilovalar kuzatuvi: " + e.getClass().getSimpleName());
+                }
 
                 Api.Result r = Api.get(p, "/api/v1/sync");
                 if (r.code == 401) {

@@ -13,6 +13,10 @@ final class NotificationHelper {
     static final String CH_REMINDER = "reminders";
     static final String CH_ALARM = "alarms";
     static final String CH_INFO = "info";
+    static final String CH_CONTROL = "control";
+    static final String CH_WAKE = "wake";
+    static final String CH_WAKE_CALL = "wake_call";
+    static final int ID_CONTROL = 7001;
 
     private NotificationHelper() {}
 
@@ -27,6 +31,17 @@ final class NotificationHelper {
         alarm.enableVibration(false);
         alarm.setBypassDnd(true);
         NotificationChannel info = new NotificationChannel(CH_INFO, "Boshqa xabarlar", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel ctl = new NotificationChannel(CH_CONTROL, "Masofaviy boshqaruv", NotificationManager.IMPORTANCE_LOW);
+        ctl.setDescription("Boshqaruv yoqilgan paytda doim ko'rinib turadi");
+        nm.createNotificationChannel(ctl);
+        NotificationChannel wake = new NotificationChannel(CH_WAKE, "Hey Furqon tinglash", NotificationManager.IMPORTANCE_LOW);
+        wake.setDescription("«Hey Furqon» yoqiq paytda doim ko'rinib turadi. Bu yerdan o'chirish mumkin");
+        nm.createNotificationChannel(wake);
+        NotificationChannel wakeCall = new NotificationChannel(CH_WAKE_CALL, "Hey Furqon chaqiruvi", NotificationManager.IMPORTANCE_HIGH);
+        wakeCall.setDescription("«Hey Furqon» deganingizda ekranni yoqadi");
+        wakeCall.setSound(null, null);
+        wakeCall.enableVibration(false);
+        nm.createNotificationChannel(wakeCall);
         nm.createNotificationChannel(rem);
         nm.createNotificationChannel(alarm);
         nm.createNotificationChannel(info);
@@ -41,7 +56,7 @@ final class NotificationHelper {
     }
 
     static PendingIntent openApp(Context c) {
-        return PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class),
+        return PendingIntent.getActivity(c, 1, new Intent(c, HomeActivity.class),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -52,6 +67,43 @@ final class NotificationHelper {
             .putExtra("body", it.body).putExtra("prio", it.priority);
         return PendingIntent.getBroadcast(c, idFor(it.key) + salt, i,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Boshqaruv yoqilganda doim ko'rinadigan bildirishnoma: egasi nima bo'layotganini bilib tursin, bir bosishda o'chira oladi. */
+    static void showControlActive(Context c) {
+        if (!enabled(c)) return;
+        PendingIntent stop = PendingIntent.getBroadcast(c, 7002,
+            new Intent(c, ActionReceiver.class).setAction(ActionReceiver.ACTION_STOP_CONTROL),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(c, CH_CONTROL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("FURQON boshqaruv faol")
+            .setContentText("Telefon sizning buyruqlaringizni bajarishi mumkin. To'xtatish uchun bosing.")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(openApp(c))
+            .addAction(0, "To'xtatish", stop)
+            .build();
+        c.getSystemService(NotificationManager.class).notify(ID_CONTROL, n);
+    }
+
+    static void clearControl(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(ID_CONTROL);
+    }
+
+    /** Buyruq natijasi: bosilganda berilgan amal bajariladi (fonda ilova ochish cheklangan bo'lsa, ishonchli yo'l). */
+    static void showCommand(Context c, String title, String body, PendingIntent tap, int id) {
+        if (!enabled(c)) return;
+        Notification.Builder b = new Notification.Builder(c, CH_INFO)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setTimeoutAfter(120_000L)
+            .setCategory(Notification.CATEGORY_MESSAGE);
+        if (tap != null) b.setContentIntent(tap);
+        c.getSystemService(NotificationManager.class).notify(id, b.build());
     }
 
     /** Eslatma/xabar ko'rsatadi. nag=true: takroriy eslatish (har safar yangi bildirishnoma). */

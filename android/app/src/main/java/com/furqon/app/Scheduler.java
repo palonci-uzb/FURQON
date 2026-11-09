@@ -229,7 +229,7 @@ final class Scheduler {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
                 AppLog.add(c, "DIQQAT: aniq budilnik ruxsati yo'q, '" + it.title + "' taxminiy vaqtda jiringlaydi");
             } else if (it.isAlarm()) {
-                PendingIntent show = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
+                PendingIntent show = PendingIntent.getActivity(c, 0, new Intent(c, HomeActivity.class),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 am.setAlarmClock(new AlarmManager.AlarmClockInfo(when, show), pi);
             } else {

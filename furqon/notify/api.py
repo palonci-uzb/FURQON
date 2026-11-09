@@ -12,7 +12,7 @@ from .store import NotifyStore, from_iso, iso
 
 UTC = timezone.utc
 CAP_KEYS = ("notifications", "exact_alarm", "battery_unrestricted", "full_screen", "overlay",
-            "accessibility", "microphone", "usage_access")
+            "accessibility", "microphone", "usage_access", "control", "screenshot")
 
 
 class _Limiter:

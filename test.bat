@@ -21,6 +21,34 @@ echo === 3c) Oflayn sinov: 5-bosqich (Memory) ===
 python tools\test_stage5.py
 if errorlevel 1 ( echo 5-BOSQICH SINOVI YIQILDI & pause & exit /b 1 )
 echo.
+echo === 3d) Oflayn sinov: 6-bosqich (Life Tracker) ===
+python tools\test_stage6.py
+if errorlevel 1 ( echo 6-BOSQICH SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3e) Oflayn sinov: 7-bosqich (Connectors) ===
+python tools\test_stage7.py
+if errorlevel 1 ( echo 7-BOSQICH SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3f) Oflayn sinov: 8-bosqich (Device Control) ===
+python tools\test_stage8.py
+if errorlevel 1 ( echo 8-BOSQICH SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3g) Oflayn sinov: 9-bosqich (Mind) ===
+python tools\test_stage9.py
+if errorlevel 1 ( echo 9-BOSQICH SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3h) Oflayn sinov: 9.1 (kun rejasi, AI amallari, ilova chati) ===
+python tools\test_stage9b.py
+if errorlevel 1 ( echo 9.1 SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3i) Oflayn sinov: 9.2 (ilovalar ro'yxati, statistika, miya grafi) ===
+python tools\test_stage9c.py
+if errorlevel 1 ( echo 9.2 SINOVI YIQILDI & pause & exit /b 1 )
+echo.
+echo === 3j) Oflayn sinov: 10 (zaxira, tiklash, xavfsizlik) ===
+python tools\test_stage10.py
+if errorlevel 1 ( echo 10 SINOVI YIQILDI & pause & exit /b 1 )
+echo.
 echo === 4) Token va sozlamalarni tekshirish ===
 python run.py --check
 echo.

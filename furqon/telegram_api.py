@@ -106,10 +106,15 @@ class TelegramAPI:
 
     def send_message(self, chat_id: int, text: str, **extra: Any) -> list[dict]:
         sent = []
-        for chunk in split_text(text):
+        chunks = split_text(text)
+        markup = extra.pop("reply_markup", None)  # tugmalar faqat oxirgi bo'lakda
+        for i, chunk in enumerate(chunks):
+            kw = dict(extra)
+            if markup is not None and i == len(chunks) - 1:
+                kw["reply_markup"] = markup
             for attempt in range(3):
                 try:
-                    sent.append(self.call("sendMessage", chat_id=chat_id, text=chunk, **extra))
+                    sent.append(self.call("sendMessage", chat_id=chat_id, text=chunk, **kw))
                     break
                 except TelegramError as e:
                     if e.retry_after and attempt < 2:
@@ -117,6 +122,28 @@ class TelegramAPI:
                         continue
                     raise
         return sent
+
+    def clear_markup(self, chat_id: int, message_id: int) -> None:
+        """Xabar ostidagi tugmalarni olib tashlaydi (baho berilgach)."""
+        self.call("editMessageReplyMarkup", chat_id=chat_id, message_id=message_id, reply_markup={"inline_keyboard": []})
+
+    def answer_callback_query(self, callback_id: str, text: str = "") -> None:
+        self.call("answerCallbackQuery", callback_query_id=callback_id, text=text[:190])
+
+    def send_photo(self, chat_id: int, data: bytes, caption: str = "") -> dict:
+        """Rasmni multipart orqali yuboradi (JPEG/PNG)."""
+        try:
+            r = self._s.post(self._url("sendPhoto"), data={"chat_id": chat_id, "caption": caption[:900]},
+                             files={"photo": ("screen.jpg", data)}, timeout=60)
+        except requests.RequestException as e:
+            raise TelegramError(f"sendPhoto: tarmoq xatosi ({type(e).__name__})") from None
+        try:
+            j = r.json()
+        except ValueError:
+            raise TelegramError(f"sendPhoto: JSON emas (HTTP {r.status_code})", code=r.status_code) from None
+        if not j.get("ok"):
+            raise TelegramError(f"sendPhoto: {j.get('description', 'xato')}", code=j.get("error_code"))
+        return j["result"]
 
     def send_document(self, chat_id: int, filename: str, data: bytes, caption: str = "") -> dict:
         """Faylni multipart orqali yuboradi."""

@@ -31,6 +31,7 @@ final class Perms {
     static final String OVERLAY = "overlay";
     static final String ACCESSIBILITY = "accessibility";
     static final String MICROPHONE = "microphone";
+    static final String USAGE = "usage_stats";
 
     private Perms() {}
 
@@ -82,6 +83,10 @@ final class Perms {
         return c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
+    static boolean usage(Context c) {
+        return UsageTracker.granted(c);
+    }
+
     static boolean isGranted(Context c, String key) {
         switch (key) {
             case NOTIFICATIONS: return notifications(c);
@@ -91,6 +96,7 @@ final class Perms {
             case OVERLAY: return overlay(c);
             case ACCESSIBILITY: return accessibility(c);
             case MICROPHONE: return microphone(c);
+            case USAGE: return usage(c);
             default: return false;
         }
     }
@@ -108,7 +114,9 @@ final class Perms {
         l.add(new Item(OVERLAY, "Boshqa ilovalar ustida ko'rsatish",
             "Fonda turib boshqa ilovani (masalan YouTube) ochish va budilnik oynasi uchun.", false, overlay(c)));
         l.add(new Item(ACCESSIBILITY, "Boshqa ilovalarni boshqarish",
-            "Ilovalar ichida bosish va yozish (8-bosqich). Faqat qo'lda yoqiladi.", false, accessibility(c)));
+            "Ekran rasmi, «Bosh ekran» va «Orqaga» buyruqlari uchun. Ekran mazmunini o'qimaydi. Faqat qo'lda yoqiladi.", false, accessibility(c)));
+        l.add(new Item(USAGE, "Ilovalar kuzatuvi (foydalanish statistikasi)",
+            "Faqat o'zingiz tanlagan ilovalarning (Grow Up, Discipline...) qancha vaqt ishlatilganini ko'radi. Ichidagi mazmunni o'qimaydi.", false, usage(c)));
         l.add(new Item(MICROPHONE, "Mikrofon",
             "Ovozli buyruqlar uchun (9-bosqich).", false, microphone(c)));
         return l;
@@ -120,7 +128,9 @@ final class Perms {
         try {
             o.put(NOTIFICATIONS, notifications(c)).put(EXACT_ALARM, exactAlarm(c)).put(BATTERY, battery(c))
                 .put(FULL_SCREEN, fullScreen(c)).put(OVERLAY, overlay(c)).put(ACCESSIBILITY, accessibility(c))
-                .put(MICROPHONE, microphone(c));
+                .put(MICROPHONE, microphone(c)).put(USAGE, usage(c))
+                .put("control", Prefs.of(c).controlEnabled())
+                .put("screenshot", FurqonAccessibilityService.canScreenshot());
         } catch (JSONException ignored) { }
         return o;
     }
@@ -188,6 +198,9 @@ final class Perms {
                 break;
             case ACCESSIBILITY:
                 open(a, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), details);
+                break;
+            case USAGE:
+                open(a, new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), details);
                 break;
             default:
                 break;

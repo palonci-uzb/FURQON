@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hmac
 import logging
+import re
 import threading
 import time
 from datetime import datetime
@@ -15,7 +17,16 @@ from .ai.persona import system_prompt
 from .config import Config
 from .db import Database
 from .notify import commands as notify_commands
+from .life import commands as life_commands
+from .connectors import commands as conn_commands
+from .control import commands as control_commands
 from .memory import commands as memory_commands
+from .mind import actions as mind_actions
+from .mind import commands as mind_commands
+from .mind.voice import VoiceError
+from .apps import commands as apps_commands
+from .secure import commands as secure_commands
+from .plan import commands as plan_commands
 from .memory.textparse import looks_like_vocab_list
 from .telegram_api import TelegramAPI, TelegramError
 
@@ -29,10 +40,17 @@ HELP = (
     "/alarm <vaqt>, /alarms: budilnik (ilovada jiringlaydi)\n"
     "/pair: ilovani ulash kodi, /devices: qurilmalar, /testpush: sinov\n"
     "/fallback on|off: ilovaga yetmasa Telegramga ham yozish\n"
+    "/today /week /plan /strategy /checkin: kun, tahlil, reja\n"
+    "/log <matn>, /undo, /mood, /sleep, /energy: kundalik yozuv (oddiy xabar bilan ham: «7 soat uxladim»)\n"
+    "/habit, /goal, /briefing on|off, /target study N\n"
     "/memory: xotira holati, /vocab, /addword, /review (takrorlash), /known, /forgetword\n"
     "/results, /mistakes, /facts, /remember <matn>, /forgetfact <raqam>\n"
     "/aios: lug'atni AIOS uchun fayl qilib olish, /suggest on|off: so'z almashtirish tavsiyasi\n"
     "/process: yangi kelganlarni xotiraga tahlil qilish\n"
+    "/connectors, /sync, /task, /tasks, /taskdone, /aiosinfo, /aioscat: AIOS va Discipline bilan ko'prik\n"
+    "/phone, /control, /devname, /phonelog: telefonni boshqarish (ilova ochish, xarita, holat, ekran rasmi)\n"
+    "/character, /brain, /lessons: xarakter, neyronlar, xatolardan saboqlar\n"
+    "/skill, /s <nom> (yoki !nom): o'z buyruq zanjirlaringiz, /voice: ovozli xabar\n"
     "/providers: AI provayderlar holati\n"
     "/stats: 24 soatlik AI statistikasi\n"
     "/model smart|fast: javob sifati/tezligi\n"
@@ -40,7 +58,7 @@ HELP = (
     "/meta on|off: javob tagida qaysi AI javob berganini ko'rsatish\n"
     "/inbox: kelgan narsalar (oxirgi 5 ta)\n"
     "/time: hozirgi vaqt\n"
-    "/backup: bazaning zaxira nusxasi\n"
+    "/backup: zaxira (Telegram/GitHub ga yuboriladi) · /backups · /restore (fayl bilan) · /security: xavfsizlik tekshiruvi\n"
     "/id: sizning Telegram ID'ingiz\n\n"
     "Menga yozing yoki rasm tashlang. Hammasi saqlanadi."
 )
@@ -88,9 +106,17 @@ def extract_item(msg: dict) -> dict[str, Any]:
 
 class Bot:
     def __init__(self, cfg: Config, db: Database, api: TelegramAPI, router: AIRouter | None = None,
-                 notify=None, memory=None):
+                 notify=None, memory=None, life=None, connectors=None, control=None, mind=None, plan=None, apps=None, backup=None):
+        self.backup = backup
+        self.apps = apps
+        self.plan = plan
+        self.mind = mind
+        self._tl = threading.local()
+        self.control = control
+        self.connectors = connectors
         self.notify = notify
         self.memory = memory
+        self.life = life
         self.cfg = cfg
         self.db = db
         self.api = api
@@ -110,9 +136,45 @@ class Bot:
         return user_id is not None and self.owner_id is not None and user_id == self.owner_id
 
     # ---- yordamchi ----
-    def reply(self, chat_id: int, text: str) -> None:
+    @contextlib.contextmanager
+    def capture(self):
+        """Ichidagi reply()'lar Telegramga ketmaydi, ro'yxatga yig'iladi (AI amallari va ilova chati uchun)."""
+        prev = getattr(self._tl, "sink", None)
+        sink: list[str] = []
+        self._tl.sink = sink
         try:
-            self.api.send_message(chat_id, text)
+            yield sink
+        finally:
+            self._tl.sink = prev
+
+    def run_actions(self, chat_id: int, acts: list[tuple[str, str]]) -> str:
+        out = []
+        owner = self.owner_id
+        if owner is None:
+            return ""
+        for cmd, arg in acts:
+            self._tl.internal = True
+            try:
+                with self.capture() as sink:
+                    self._handle_update({"message": {"message_id": 0, "from": {"id": owner},
+                                                     "chat": {"id": chat_id, "type": "private"},
+                                                     "text": f"{cmd} {arg}".strip()}})
+            finally:
+                self._tl.internal = False
+            if sink:
+                out.append("\n".join(sink))
+        return "\n\n".join(out)
+
+    def reply(self, chat_id: int, text: str, markup: dict | None = None) -> None:
+        sink = getattr(self._tl, "sink", None)
+        if sink is not None:
+            sink.append(text)
+            return
+        try:
+            if markup:
+                self.api.send_message(chat_id, text, reply_markup=markup)
+            else:
+                self.api.send_message(chat_id, text)
         except TelegramError as e:
             log.warning("javob yuborilmadi: %s", e)
             self.db.log_event("send_error", str(e))
@@ -136,6 +198,10 @@ class Bot:
             f"AI: {self._ai_summary()}\n"
             f"{self._notify_summary()}\n"
             f"{self._memory_summary()}\n"
+            f"{self._life_summary()}\n"
+            f"{self.connectors.short_status() if self.connectors else 'Ilovalar: modul yo`q'}\n"
+            f"Boshqaruv: {('yoqilgan' if self.control.enabled() else 'o`chiq') if self.control else 'modul yo`q'}\n"
+            f"{self.mind.status_line() if self.mind else 'Aql: modul yo`q'}\n"
             f"Oxirgi /tick: {last_tick}\n"
             f"Vaqt: {self.now_local()} ({self.cfg.timezone})",
         )
@@ -164,6 +230,12 @@ class Bot:
             return "Xotira: ulanmagan"
         c = self.memory.store.counts()
         return f"Xotira: {c['total']} so'z, {c['facts']} fakt, {c['results']} natija, {c['mistakes']} xato"
+
+    def _life_summary(self) -> str:
+        if self.life is None:
+            return "Hayot: ulanmagan"
+        return f"Hayot: {len(self.life.store.list_habits())} odat, {len(self.life.store.list_goals())} maqsad, " \
+               f"rejali xabarlar {'yoqilgan' if self.life.briefing_on() else 'o`chirilgan'}"
 
     def _notify_summary(self) -> str:
         if self.notify is None:
@@ -208,8 +280,12 @@ class Bot:
     def _ai_unavailable(self) -> bool:
         return self.router is None or self.router.active_count() == 0
 
-    def _mem_extra(self) -> str:
-        return self.memory.context() if self.memory else ""
+    def _mem_extra(self, user_text: str = "") -> str:
+        parts = [self.memory.context() if self.memory else "", self.life.context() if self.life else "",
+                 self.connectors.context() if self.connectors else "",
+                 self.mind.context(user_text) if self.mind else "", self.plan.context() if self.plan else "",
+                 self.apps.context() if self.apps else ""]
+        return "\n\n".join(p for p in parts if p)
 
     def _suggest_suffix(self, text: str) -> str:
         if not self.memory:
@@ -217,15 +293,26 @@ class Bot:
         sug = self.memory.suggest(text)
         return ("\n\n" + "\n".join(x.line() for x in sug)) if sug else ""
 
-    def ai_chat(self, chat_id: int, user_text: str, inbox_id: int | None) -> None:
-        tip = self._suggest_suffix(user_text)
+    def ai_chat(self, chat_id: int, user_text: str, inbox_id: int | None, logged: str = "") -> None:
+        tip = self._suggest_suffix(user_text) + (f"\n\n{logged}" if logged else "")
         if self._ai_unavailable():
             self.reply(chat_id, f"Saqlandi #{inbox_id}. AI ulanmagan: .env ga kamida bitta kalit yozing "
                                 f"(masalan GROQ_API_KEY)." + tip)
             return
+        recent = self.db.conv_recent(chat_id, 12)
+        prefix = ""
+        if self.mind:
+            prev = next((m["content"] for m in reversed(recent) if m["role"] == "assistant"), None)
+            obs = self.mind.observe_user(user_text, prev)
+            if obs["refusal"]:
+                self.reply(chat_id, obs["refusal"])
+                return
+            if obs["correction"] and self.mind.feedback_ui():
+                prefix = "📒 Xatoni yozib qo'ydim, keyingi safar e'tibor beraman.\n\n"
         self.api.send_chat_action(chat_id, "typing")
-        messages = ([{"role": "system", "content": system_prompt(self.cfg.tz, self._mem_extra())}]
-                    + self.db.conv_recent(chat_id, 12) + [{"role": "user", "content": user_text}])
+        extra = self._mem_extra(user_text) + ("\n\n" + mind_actions.CATALOG if self.mind else "")
+        messages = ([{"role": "system", "content": system_prompt(self.cfg.tz, extra)}]
+                    + recent + [{"role": "user", "content": user_text}])
         try:
             res = self.router.chat(messages, tier=self.tier())
         except AllProvidersFailed as e:
@@ -234,10 +321,18 @@ class Bot:
             self.reply(chat_id, f"AI hozir javob bermadi, xabaringiz saqlandi (#{inbox_id}). "
                                 f"Birozdan keyin qayta yozing. /providers" + tip)
             return
+        text, acts = mind_actions.extract(res.text) if self.mind else (res.text, [])
+        done = self.run_actions(chat_id, acts) if acts else ""
         self.db.conv_add(chat_id, "user", user_text)
-        self.db.conv_add(chat_id, "assistant", res.text)
+        self.db.conv_add(chat_id, "assistant", text + (f"\n[bajarildi: {', '.join(c for c, _ in acts)}]" if acts else ""))
         self.db.conv_trim(chat_id)
-        self.reply(chat_id, res.text + tip + self._meta_line(res))
+        res.text = text + (f"\n\n⚙️ {done}" if done else "")
+        markup = None
+        if self.mind and self.mind.feedback_ui():
+            rid = self.mind.record_reply(chat_id, user_text, res.text)
+            markup = {"inline_keyboard": [[{"text": "👍", "callback_data": f"fb:up:{rid}"},
+                                           {"text": "👎", "callback_data": f"fb:dn:{rid}"}]]}
+        self.reply(chat_id, prefix + res.text + tip + self._meta_line(res), markup)
 
     def ai_vision(self, chat_id: int, item: dict, inbox_id: int | None) -> None:
         if self._ai_unavailable():
@@ -252,6 +347,13 @@ class Bot:
         prompt = item["text"].strip() or VISION_PROMPT
         mime = item.get("mime") or "image/jpeg"
         url = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
+        if self.plan:
+            plan_msg = self.plan.from_image(url, item["text"])
+            if plan_msg:
+                self.db.conv_add(chat_id, "user", f"[kun rejasi rasmi yubordim] {item['text']}".strip())
+                self.db.conv_add(chat_id, "assistant", plan_msg)
+                self.reply(chat_id, plan_msg)
+                return
         messages = [
             {"role": "system", "content": system_prompt(self.cfg.tz, self._mem_extra())},
             {"role": "user", "content": [{"type": "text", "text": prompt},
@@ -296,11 +398,102 @@ class Bot:
         self.db.log_event("owner_claimed", f"user={user_id}")
         self.reply(chat_id, "Siz FURQON egasi sifatida saqlandingiz. Endi faqat sizga javob beraman.")
 
+    def handle_callback(self, cb: dict) -> None:
+        """Inline tugmalar (hozircha faqat telefon buyrug'ini tasdiqlash). Faqat ega bosa oladi."""
+        user_id = (cb.get("from") or {}).get("id")
+        data = str(cb.get("data") or "")
+        if self.mind and self.is_owner(user_id) and data.startswith("fb:"):
+            self._handle_feedback(cb, data)
+            return
+        m = re.fullmatch(r"cmd:(yes|no):(\d{1,9})", data)
+        answer = getattr(self.api, "answer_callback_query", None)
+        if not self.is_owner(user_id) or not m or self.control is None:
+            if answer:
+                try:
+                    answer(cb.get("id"), "")
+                except TelegramError:
+                    pass
+            return
+        res = self.control.confirm(int(m.group(2)), m.group(1) == "yes")
+        chat_id = ((cb.get("message") or {}).get("chat") or {}).get("id")
+        if answer:
+            try:
+                answer(cb.get("id"), res[:150])
+            except TelegramError:
+                pass
+        if chat_id is not None:
+            self.reply(chat_id, res)
+
+    def _handle_feedback(self, cb: dict, data: str) -> None:
+        m = re.fullmatch(r"fb:(up|dn|why):(\d{1,9})(?::(long|short|tone|wrong))?", data)
+        msg = cb.get("message") or {}
+        chat_id = (msg.get("chat") or {}).get("id")
+        text = ""
+        markup = None
+        if m:
+            kind, rid, why = m.group(1), int(m.group(2)), m.group(3) or ""
+            if kind == "up":
+                text = self.mind.feedback(rid, 1)
+            elif kind == "dn":
+                text = "Nima yoqmadi?"
+                markup = {"inline_keyboard": [[
+                    {"text": "Uzun", "callback_data": f"fb:why:{rid}:long"},
+                    {"text": "Qisqa", "callback_data": f"fb:why:{rid}:short"},
+                    {"text": "Ohang", "callback_data": f"fb:why:{rid}:tone"},
+                    {"text": "Xato", "callback_data": f"fb:why:{rid}:wrong"}]]}
+            elif why:
+                text = self.mind.feedback(rid, -1, why)
+        try:
+            self.api.answer_callback_query(cb.get("id"), text[:150])
+            if chat_id is not None and msg.get("message_id") is not None and markup is None:
+                self.api.clear_markup(chat_id, msg["message_id"])
+        except (TelegramError, AttributeError):
+            pass
+        if markup and chat_id is not None:
+            self.reply(chat_id, text, markup)
+
+    def _handle_voice(self, chat_id: int, msg: dict, item: dict) -> str | None:
+        """Ovozli xabarni matnga aylantiradi. None = to'xtatildi (sababi aytilgan)."""
+        t = self.mind.transcriber if self.mind else None
+        if t is None or not t.available:
+            self.reply(chat_id, "🎤 Ovoz qabul qilindi, lekin matnga aylantira olmayman: GROQ_API_KEY yo'q. "
+                                "Fayl saqlandi.")
+            return None
+        dur = (item.get("meta") or {}).get("duration") or 0
+        if dur > self.mind.voice_max_s() or (item.get("size") or 0) > 20 * 1024 * 1024:
+            self.reply(chat_id, f"🎤 Ovoz juda uzun ({dur} s). Eng ko'pi {self.mind.voice_max_s()} s.")
+            return None
+        self.api.send_chat_action(chat_id, "typing")
+        try:
+            raw = self.api.download_file(item["file_id"], max_bytes=20 * 1024 * 1024)
+            txt = t.transcribe(raw, item.get("file_name") or "voice.ogg", self.mind.voice_lang())
+        except (TelegramError, VoiceError) as e:
+            self.db.log_event("voice_failed", str(e)[:200])
+            self.reply(chat_id, f"🎤 Matnga aylantirib bo'lmadi: {e}")
+            return None
+        txt = txt.strip().lstrip("/!").strip()
+        if not txt:
+            self.reply(chat_id, "🎤 Ovozda gap eshitilmadi.")
+            return None
+        self.reply(chat_id, f"🎤 «{txt[:500]}»")
+        return txt
+
     # ---- asosiy ishlov ----
     def handle_update(self, update: dict) -> None:
+        self._hint = None
+        self._handle_update(update)
+        hint, self._hint = self._hint, None
+        if hint:
+            self.reply(hint[0], hint[1])
+
+    def _handle_update(self, update: dict) -> None:
+        cb = update.get("callback_query")
+        if cb:
+            self.handle_callback(cb)
+            return
         msg = update.get("message")
         if not msg:
-            return  # edited_message, callback_query va h.k. keyingi bosqichlarda
+            return  # edited_message va h.k.
         chat = msg.get("chat") or {}
         chat_id = chat.get("id")
         user_id = (msg.get("from") or {}).get("id")
@@ -327,6 +520,13 @@ class Bot:
                 self.reply(chat_id, "Ega hali belgilanmagan. /claim <PIN> yuboring yoki .env'ga OWNER_ID yozing.")
             return  # begonalarga javob bermaymiz
 
+        if secure_commands.handle_document(self, msg, chat_id):
+            return
+        if self.mind and cmd and mind_commands._depth == 0 and cmd != "/s" and not getattr(self._tl, "internal", False):
+            self.mind.skills.log_cmd(cmd)
+            sug = self.mind.skills.suggestion()
+            if sug:
+                self._hint = (chat_id, sug)
         if cmd in ("/start", "/help"):
             self.reply(chat_id, f"Salom! Men FURQON.\n\n{HELP}")
         elif cmd == "/status":
@@ -335,13 +535,25 @@ class Bot:
             self.cmd_inbox(chat_id)
         elif cmd == "/time":
             self.reply(chat_id, f"Hozir: {self.now_local()} ({self.cfg.timezone})")
-        elif cmd == "/backup":
-            self.cmd_backup(chat_id)
         elif cmd == "/ping":
             self.reply(chat_id, "pong")
         elif notify_commands.handle(self, chat_id, cmd, arg):
             pass
         elif memory_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif life_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif conn_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif control_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif mind_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif plan_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif apps_commands.handle(self, chat_id, cmd, arg):
+            pass
+        elif secure_commands.handle(self, chat_id, cmd, arg):
             pass
         elif cmd == "/providers":
             self.cmd_providers(chat_id)
@@ -368,10 +580,33 @@ class Bot:
             self.reply(chat_id, "Bu buyruqni bilmayman. /help")
         else:
             item = extract_item(msg)
+            if self.mind and item["kind"] == "text":
+                sm = re.fullmatch(r"!([a-z0-9_]{2,20})", item["text"].strip().lower())
+                if sm:
+                    mind_commands.run_skill(self, chat_id, sm.group(1))
+                    return
+            if self.mind and item["kind"] in ("voice", "audio"):
+                txt = self._handle_voice(chat_id, msg, item)
+                if txt is None:
+                    self.db.add_inbox(chat_id, msg.get("message_id"), **item)
+                    return
+                new = {k: v for k, v in msg.items() if k not in ("voice", "audio")}
+                new["text"] = txt
+                self._handle_update({"message": new})
+                return
             # takrorlash seansi davomida matn javob hisoblanadi (inbox'ga tushmaydi)
             if self.memory and item["kind"] == "text" and self.memory.review.active():
                 self.reply(chat_id, self.memory.review.answer(item["text"]))
                 return
+            if item["kind"] == "text" and control_commands.try_intent(self, chat_id, item["text"]):
+                return  # telefon buyrug'i (tasdiq so'raladi); inbox'ga tushmaydi, jurnali /phonelog da
+            if self.plan and item["kind"] == "text":
+                rep = self.plan.try_report(item["text"]) or (self.plan.answer(item["text"]) if self.plan.has_draft() else None)
+                if rep:
+                    self.db.conv_add(chat_id, "user", item["text"])
+                    self.db.conv_add(chat_id, "assistant", rep)
+                    self.reply(chat_id, rep)
+                    return
             item_id = self.db.add_inbox(chat_id, msg.get("message_id"), **item)
             if item_id is None:
                 return  # takroriy xabar
@@ -380,10 +615,20 @@ class Bot:
                                                    (item.get("mime") or "").startswith("image/"))
             if self.memory and self._try_vocab_list(chat_id, item, item_id):
                 return
+            logged = ""
+            if self.life and item["kind"] == "text":
+                auto = self.life.autolog(item["text"], item_id)
+                if auto.pure:
+                    if self.mind:
+                        self.mind.neurons.observe(item["text"])
+                    self.db.inbox_mark(item_id, "processed")
+                    self.reply(chat_id, auto.text)
+                    return
+                logged = auto.text
             if self.router is None:
                 self.reply(chat_id, f"Qabul qildim ✅ #{item_id} ({KIND_UZ.get(item['kind'], item['kind'])})")
             elif item["kind"] == "text":
-                self.ai_chat(chat_id, item["text"], item_id)
+                self.ai_chat(chat_id, item["text"], item_id, logged)
             elif is_image:
                 self.ai_vision(chat_id, item, item_id)
             else:

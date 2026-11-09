@@ -199,6 +199,199 @@ MIGRATIONS: list[str] = [
         source_id INTEGER
     );
     """,
+    # 6: Life Tracker: kundalik yozuvlar, odatlar, maqsadlar
+    """
+    CREATE TABLE entries (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts        TEXT NOT NULL,
+        day       TEXT NOT NULL,
+        kind      TEXT NOT NULL,
+        value     REAL,
+        note      TEXT NOT NULL DEFAULT '',
+        source    TEXT NOT NULL DEFAULT 'manual',
+        source_id INTEGER
+    );
+    CREATE INDEX idx_entries_day ON entries(day, kind);
+    CREATE TABLE habits (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        name            TEXT NOT NULL,
+        norm            TEXT NOT NULL UNIQUE,
+        per_week        INTEGER NOT NULL DEFAULT 7,
+        active          INTEGER NOT NULL DEFAULT 1,
+        created_day     TEXT NOT NULL
+    );
+    CREATE TABLE habit_logs (
+        habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+        day      TEXT NOT NULL,
+        ts       TEXT NOT NULL,
+        PRIMARY KEY (habit_id, day)
+    );
+    CREATE TABLE goals (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        title      TEXT NOT NULL,
+        kind       TEXT NOT NULL DEFAULT 'other',
+        target     REAL,
+        current    REAL,
+        unit       TEXT NOT NULL DEFAULT '',
+        deadline   TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL DEFAULT 'active',
+        created_ts TEXT NOT NULL
+    );
+    """,
+    # 7: Connectors: tashqi loyihalarga ishonchli yuborish navbati (outbox)
+    """
+    CREATE TABLE outbox (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        project   TEXT NOT NULL,
+        action    TEXT NOT NULL,
+        payload   TEXT NOT NULL,
+        idem      TEXT NOT NULL,
+        status    TEXT NOT NULL DEFAULT 'pending',
+        attempts  INTEGER NOT NULL DEFAULT 0,
+        created   TEXT NOT NULL,
+        next_try  TEXT NOT NULL,
+        last_error TEXT NOT NULL DEFAULT '',
+        done_ts   TEXT,
+        UNIQUE(project, idem)
+    );
+    CREATE INDEX idx_outbox_due ON outbox(status, next_try);
+    """,
+    # 8: Device control: qurilma ruxsatlari va buyruqlar jurnali
+    """
+    CREATE TABLE device_control (
+        device_id  TEXT PRIMARY KEY,
+        allowed    INTEGER NOT NULL DEFAULT 0,
+        screenshot INTEGER NOT NULL DEFAULT 0,
+        alias      TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE device_commands (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id TEXT NOT NULL,
+        action    TEXT NOT NULL,
+        params    TEXT NOT NULL DEFAULT '{}',
+        source    TEXT NOT NULL,
+        status    TEXT NOT NULL,
+        created   TEXT NOT NULL,
+        expires   TEXT NOT NULL,
+        sent_ts   TEXT,
+        done_ts   TEXT,
+        result    TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX idx_cmd_dev ON device_commands(device_id, status);
+    """,
+    # 9: Mind: xarakter, saboqlar, neyron tarmog'i, skill'lar
+    """
+    CREATE TABLE traits (
+        key      TEXT PRIMARY KEY,
+        value    REAL NOT NULL,
+        evidence REAL NOT NULL DEFAULT 0,
+        locked   INTEGER NOT NULL DEFAULT 0,
+        updated  TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE ai_replies (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_id   INTEGER NOT NULL,
+        user_text TEXT NOT NULL,
+        reply     TEXT NOT NULL,
+        traits    TEXT NOT NULL DEFAULT '{}',
+        rating    INTEGER NOT NULL DEFAULT 0,
+        reason    TEXT NOT NULL DEFAULT '',
+        created   TEXT NOT NULL
+    );
+    CREATE TABLE lessons (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule      TEXT NOT NULL,
+        raw       TEXT NOT NULL DEFAULT '',
+        source    TEXT NOT NULL,
+        distilled INTEGER NOT NULL DEFAULT 0,
+        hits      INTEGER NOT NULL DEFAULT 1,
+        active    INTEGER NOT NULL DEFAULT 1,
+        created   TEXT NOT NULL,
+        ref       INTEGER
+    );
+    CREATE TABLE neurons (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        label     TEXT NOT NULL UNIQUE,
+        kind      TEXT NOT NULL DEFAULT 'concept',
+        weight    REAL NOT NULL DEFAULT 1,
+        fires     INTEGER NOT NULL DEFAULT 0,
+        last_text TEXT NOT NULL DEFAULT '',
+        created   TEXT NOT NULL,
+        last_fire TEXT NOT NULL
+    );
+    CREATE TABLE seeds (
+        label     TEXT PRIMARY KEY,
+        n         INTEGER NOT NULL DEFAULT 1,
+        last_text TEXT NOT NULL DEFAULT '',
+        last_seen TEXT NOT NULL
+    );
+    CREATE TABLE synapses (
+        a         INTEGER NOT NULL,
+        b         INTEGER NOT NULL,
+        weight    REAL NOT NULL DEFAULT 0,
+        fires     INTEGER NOT NULL DEFAULT 0,
+        last_fire TEXT NOT NULL,
+        PRIMARY KEY (a, b)
+    );
+    CREATE TABLE skills (
+        name    TEXT PRIMARY KEY,
+        steps   TEXT NOT NULL,
+        created TEXT NOT NULL,
+        uses    INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE cmd_log (
+        id  INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts  TEXT NOT NULL,
+        cmd TEXT NOT NULL
+    );
+    CREATE TABLE skill_hints (
+        sig   TEXT PRIMARY KEY,
+        shown INTEGER NOT NULL DEFAULT 0
+    );
+    """,
+    # 10: Kun rejasi: qoralama va kunlik bloklar
+    """
+    CREATE TABLE plan_draft (
+        id      INTEGER PRIMARY KEY CHECK (id = 1),
+        data    TEXT NOT NULL,
+        state   TEXT NOT NULL DEFAULT 'collecting',
+        created TEXT NOT NULL
+    );
+    CREATE TABLE plan_items (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        day          TEXT NOT NULL,
+        name         TEXT NOT NULL,
+        start_min    INTEGER NOT NULL,
+        dur_min      INTEGER NOT NULL,
+        fixed        INTEGER NOT NULL DEFAULT 0,
+        status       TEXT NOT NULL DEFAULT 'planned',
+        actual_start INTEGER,
+        actual_end   INTEGER,
+        remote_id    INTEGER
+    );
+    CREATE INDEX idx_plan_items_day ON plan_items(day, start_min);
+    """,
+    # 11: Kuzatiladigan ilovalar ro'yxati va foydalanish statistikasi
+    """
+    CREATE TABLE watch_apps (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        label   TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        package TEXT NOT NULL DEFAULT '',
+        url     TEXT NOT NULL DEFAULT '',
+        watch   INTEGER NOT NULL DEFAULT 1,
+        launch  INTEGER NOT NULL DEFAULT 1,
+        created TEXT NOT NULL
+    );
+    CREATE TABLE app_usage (
+        day       TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        package   TEXT NOT NULL,
+        seconds   INTEGER NOT NULL DEFAULT 0,
+        opens     INTEGER NOT NULL DEFAULT 0,
+        last_used TEXT,
+        PRIMARY KEY (day, device_id, package)
+    );
+    """,
 ]
 
 
@@ -252,6 +445,21 @@ class Database:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def is_fresh(self) -> bool:
+        """Hali hech narsa saqlanmagan (yangi, bo'sh baza): ega ham, hodisa ham yo'q."""
+        return not self.query("SELECT 1 FROM settings WHERE key='owner_id' LIMIT 1") and \
+            not self.query("SELECT 1 FROM events WHERE kind!='backup' LIMIT 1")
+
+    def restore_from(self, src: Path | str) -> None:
+        """Tekshirilgan zaxira faylini joriy bazaning ustiga qo'yadi (ochiq ulanishni uzmasdan)."""
+        s = sqlite3.connect(str(src))
+        try:
+            with self._lock:
+                s.backup(self._conn)
+        finally:
+            s.close()
+        self.migrate()
 
     def ping(self) -> bool:
         try:

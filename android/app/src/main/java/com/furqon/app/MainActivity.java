@@ -1,6 +1,7 @@
 package com.furqon.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.os.Build;
@@ -98,6 +99,7 @@ public class MainActivity extends Activity {
         content.addView(permissionsCard(), UiKit.matchWrap(this, 0, 0, 0, 12));
         content.addView(oemCard(), UiKit.matchWrap(this, 0, 0, 0, 12));
         content.addView(testCard(p), UiKit.matchWrap(this, 0, 0, 0, 12));
+        content.addView(controlCard(p), UiKit.matchWrap(this, 0, 0, 0, 12));
         content.addView(scheduleCard(), UiKit.matchWrap(this, 0, 0, 0, 12));
         content.addView(logCard(), UiKit.matchWrap(this, 0, 0, 0, 0));
     }
@@ -113,6 +115,10 @@ public class MainActivity extends Activity {
             card.addView(UiKit.text(this, "Qurilma: " + p.deviceId() + "\nOxirgi sinxronlash: " + last + "\n"
                 + p.lastSyncStatus() + "\nFirebase: " + (Sync.firebaseReady(this) ? "tayyor" : "sozlanmagan (push yo'q, mahalliy ishlaydi)"),
                 12, UiKit.MUTED, false), UiKit.matchWrap(this, 0, 6, 0, 10));
+            card.addView(UiKit.button(this, "FURQON asosiy ekrani (suhbat)", UiKit.CARD2, UiKit.WARN, v -> {
+                startActivity(new Intent(this, HomeActivity.class));
+                finish();
+            }), UiKit.matchWrap(this, 0, 0, 0, 8));
             card.addView(UiKit.button(this, "Hozir sinxronlash", UiKit.ACCENT, Color.BLACK, v -> {
                 toast("Sinxronlanmoqda...");
                 new Thread(() -> {
@@ -306,9 +312,65 @@ public class MainActivity extends Activity {
         return card;
     }
 
+    private View controlCard(Prefs p) {
+        LinearLayout card = UiKit.card(this);
+        card.addView(UiKit.title(this, "5. Masofaviy boshqaruv"));
+        boolean on = p.controlEnabled();
+        card.addView(UiKit.text(this, on ? "● YOQILGAN" : "○ O'chiq", 14, on ? UiKit.WARN : UiKit.MUTED, true),
+            UiKit.matchWrap(this, 0, 0, 0, 6));
+        card.addView(UiKit.text(this,
+            "Yoqilsa, FAQAT sizning Telegramdagi buyruqlaringiz bilan: ilova/havola/xarita ochish, holat (batareya, tarmoq), "
+                + "xabar ko'rsatish, «Bosh ekran»/«Orqaga» va (alohida yoqilsa) ekran rasmi. Ekrandagi matnni o'qimaydi, "
+                + "yashirin ishlamaydi: yoqilganda doim bildirishnoma turadi, undan bir bosishda o'chirasiz.",
+            12, UiKit.MUTED, false), UiKit.matchWrap(this, 0, 0, 0, 10));
+        if (!p.paired()) {
+            card.addView(UiKit.text(this, "Avval serverga ulaning (1-bo'lim).", 12, UiKit.WARN, false));
+            return card;
+        }
+        card.addView(UiKit.button(this, on ? "Boshqaruvni O'CHIRISH" : "Boshqaruvni yoqish", on ? UiKit.CARD2 : UiKit.ACCENT,
+            on ? UiKit.BAD : Color.BLACK, v -> {
+                if (on) {
+                    setControl(false);
+                } else {
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("Masofaviy boshqaruvni yoqasizmi?")
+                        .setMessage("Telegram botingiz (faqat siz) bu telefonda ilova/havola/xarita ochishi, holatni so'rashi va "
+                            + "xabar ko'rsatishi mumkin bo'ladi. Ekran rasmi va tugma bosish alohida ruxsat talab qiladi. "
+                            + "Istalgan payt shu yerdan yoki bildirishnomadan o'chira olasiz.")
+                        .setPositiveButton("Roziman, yoqish", (d, w) -> setControl(true))
+                        .setNegativeButton("Bekor", null)
+                        .show();
+                }
+            }), UiKit.matchWrap(this, 0, 0, 0, 8));
+        boolean acc = Perms.accessibility(this);
+        card.addView(UiKit.text(this, "Maxsus imkoniyatlar (ekran rasmi, Bosh ekran/Orqaga): " + (acc ? "yoqilgan" : "o'chiq")
+            + (Build.VERSION.SDK_INT < 30 ? "\nEkran rasmi Android 11+ da ishlaydi." : ""), 12, acc ? UiKit.OK : UiKit.MUTED, false),
+            UiKit.matchWrap(this, 0, 0, 0, 6));
+        if (!acc) {
+            card.addView(UiKit.button(this, "Maxsus imkoniyatlarni yoqish", UiKit.CARD2, UiKit.ACCENT, v -> Perms.request(this, Perms.ACCESSIBILITY)),
+                UiKit.matchWrap(this, 0, 0, 0, 6));
+            card.addView(UiKit.text(this, "Android 13+ da ilova GitHub'dan o'rnatilgan bo'lsa: Sozlamalar > Ilovalar > FURQON > ⋮ > "
+                + "«Cheklangan sozlamalarga ruxsat berish», so'ng Maxsus imkoniyatlarni yoqing.", 11, UiKit.MUTED, false));
+        }
+        return card;
+    }
+
+    private void setControl(boolean on) {
+        Prefs p = Prefs.of(this);
+        p.setControlEnabled(on);
+        if (on) NotificationHelper.showControlActive(this); else NotificationHelper.clearControl(this);
+        AppLog.add(this, on ? "Masofaviy boshqaruv YOQILDI" : "Masofaviy boshqaruv o'chirildi");
+        new Thread(() -> {
+            Sync.pushDeviceState(getApplicationContext(), Prefs.of(getApplicationContext()));
+            runOnUiThread(this::render);
+        }).start();
+        render();
+        if (on && !NotificationHelper.enabled(this)) toast("Bildirishnoma ruxsati yo'q: boshqaruv belgisi ko'rinmaydi. Ruxsat bering.");
+    }
+
     private View scheduleCard() {
         LinearLayout card = UiKit.card(this);
-        card.addView(UiKit.title(this, "5. Telefonda o'rnatilgan jadval"));
+        card.addView(UiKit.title(this, "6. Telefonda o'rnatilgan jadval"));
         List<ScheduleItem> items = Scheduler.upcoming(this);
         if (items.isEmpty()) {
             card.addView(UiKit.text(this, "Hozircha bo'sh. Botda /alarm 06:30 yoki /remind ertaga 9:00 Dentist yozing.",
@@ -329,7 +391,7 @@ public class MainActivity extends Activity {
 
     private View logCard() {
         LinearLayout card = UiKit.card(this);
-        card.addView(UiKit.title(this, "6. Jurnal"));
+        card.addView(UiKit.title(this, "7. Jurnal"));
         card.addView(UiKit.mono(this, AppLog.dump(this)));
         card.addView(UiKit.button(this, "Jurnalni tozalash", UiKit.CARD2, UiKit.MUTED, v -> {
             AppLog.clear(this);

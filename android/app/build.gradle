@@ -19,7 +19,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode runNumber
-        versionName '0.4.' + runNumber
+        versionName '0.9.' + runNumber
     }
 
     signingConfigs {
@@ -55,4 +55,6 @@ android {
 dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.1.2')
     implementation 'com.google.firebase:firebase-messaging'
+    // «Hey Furqon» fon tinglash: telefonning o'zida ishlaydigan uyg'otish so'zi aniqlagichi
+    implementation 'ai.picovoice:porcupine-android:3.0.3'
 }

@@ -1,4 +1,4 @@
-# FURQON AI OS: 3-bosqich (Notification Center)
+# FURQON AI OS v1.0 (10-bosqich: Security)
 
 Shaxsiy AI operatsion tizimi.
 
@@ -98,6 +98,30 @@ Cheklovlar (halol):
 - Ovozli xabar, PDF va Word fayllar hali o'qilmaydi (saqlanadi). Rasmdagi matnni vision orqali o'qiydi.
 - Parol, token, karta raqamiga o'xshash matn xotiraga yozilmaydi.
 
+## 6-bosqich: Life Tracker, Strategist, Analyst
+
+**Yozish.** Oddiy xabar yozing, bot o'zi tushunadi (AI'siz, limitni sarflamaydi): `7 soat uxladim`, `ingliz 90 daqiqa o'qidim`,
+`kecha 45 daqiqa sport qildim`, `kayfiyat 4, energiya 3`, `2 litr suv`, `5 soat dars qildim va 30 daqiqa sport qildim`.
+Savol (`?`), uzun yoki kalit so'zsiz matn yozilmaydi. Xato yozilsa: `/undo`.
+
+**Odatlar:** `/habit add Ingliz tili 5` (haftasiga 5 marta), `/habit done ingliz [kecha]`, `/habits`. Seriya (🔥) hisoblanadi.
+Xabarda odat nomi va "qildim/bajardim" bo'lsa, o'zi belgilanadi.
+**Maqsadlar:** `/goal add IELTS Listening 9.0 | 20.12` (muddat: `2026-12-20`, `20.12`, `45 kun`). IELTS maqsadining joriy qiymati xotiradagi oxirgi natijadan olinadi.
+
+**Tahlilchi (`/week`, `/week 30`):** uyqu, o'qish, sport, kayfiyat, odatlar, lug'at progressi, oxirgi natija va xulosalar. Bog'liqlik
+(uyqu bilan kayfiyat va h.k.) faqat 5+ kun ma'lumot va kuchli aloqada ko'rsatiladi hamda "sabab emas, bog'liqlik" deb yoziladi.
+Hisob-kitob Python'da, AI sonlarni to'qimaydi.
+**Strateg:** `/plan` (maqsad muddati, o'qish normasi, takrorlash, takroriy xato, odat seriyasi, kam uyqu ogohlantirishi),
+`/strategy` (haftalik tahlil + AI strategiyasi), `/plan tez` (AI'siz), `/checkin`, `/target study 90`.
+
+**Rejali xabarlar** (`/briefing on`, standart holatda o'chiq): 07:00 reja, 21:30 kun yakuni, yakshanba 20:00 haftalik tahlil.
+Vaqt: `/briefing morning 06:30`, `/briefing weekly yakshanba 19:00`. Har xabar kuniga bir marta; server uxlab qolsa, 3 soatdan eski
+xabar yuborilmaydi. To'liq matn Telegram'ga, qisqasi (qurilma ulangan bo'lsa) ilovaga bildirishnoma bo'lib boradi.
+Render uxlamasligi uchun cron-job.org `/tick` ni chaqirsa, bu xabarlar ham, xotira tahlili ham o'sha paytda ishlaydi.
+
+Cheklovlar: yozuvlar hozircha uyqu, o'qish, sport, suv, kayfiyat, energiya turlari bilan cheklangan (pul, ovqat keyinroq qo'shiladi).
+Tabiiy matn faqat o'zbekcha va inglizcha naqshlarni taniydi. Tahlil tibbiy maslahat emas.
+
 ## Xavfsizlik
 
 - Tokenlar faqat `.env` da, u `.gitignore`da. Chatda ko'ringan eski token va kalitlarni bekor qiling.
@@ -114,6 +138,7 @@ furqon/telegram_api.py Telegram API o'rami
 furqon/bot.py          bot: ega tekshiruvi, buyruqlar, inbox
 furqon/health.py       /health va /tick (Render uchun)
 furqon/timeparse.py    o'zbekcha vaqt iboralari ("ertaga 9:00", "har kuni 07:00")
+furqon/life/           hayot: parse (tabiiy matn), store, analyst (tahlil), strategist (reja), center (rejali xabarlar)
 furqon/memory/         xotira: store, extract (AI), suggest (almashtirish tavsiyasi), review (takrorlash), export (AIOS), center (orqa fon)
 furqon/notify/         store.py (baza), push.py (FCM), dispatcher.py (yetkazish), api.py (ilova API), commands.py
 docs/ANDROID_API.md    ilova va server API shartnomasi
@@ -123,6 +148,7 @@ docs/STAGE4_SETUP.md   APK ni GitHub orqali olish, Firebase, cron-job.org
 tools/test_android_logic.py  Java takrorlanish mantiqi == Python (404 vektor)
 tools/test_stage3.py   3-bosqich oflayn sinovi (50 ta)
 tools/test_stage5.py   5-bosqich oflayn sinovi (47 ta)
+tools/test_stage6.py   6-bosqich oflayn sinovi (46 ta)
 furqon/ai/             router.py (fallback), providers.py (yaml), persona.py (FURQON shaxsiyati)
 providers.yaml         AI provayderlar ro'yxati
 tools/test_stage1.py   1-bosqich oflayn sinovi
@@ -137,3 +163,29 @@ tools/list_models.py   provayderlardagi model nomlarini tekshirish
 
 Inbox'dagi elementlar (`status = new`) 2–7 bosqichlarda tahlil qilinadi: lug'atlar AIOS'ga qo'shiladi,
 natijalar va xatolar o'rganiladi, yozgan gaplaringizdagi oddiy so'zlar o'rniga yodlagan lug'atlaringiz taklif qilinadi.
+
+
+## 7-bosqich: Connectors
+AIOS va Discipline bilan imzolangan ko'prik. Batafsil: `docs/STAGE7_CONNECTORS.md`.
+Buyruqlar: `/connectors`, `/sync`, `/task`, `/tasks`, `/taskdone`, `/aiosinfo`, `/aioscat`.
+Loyiha tomonidagi kod: `bridges/` (AIOS va Discipline uchun patch + sinov).
+
+
+## 8-bosqich: Telefonni boshqarish
+Ilova/xarita/havola ochish, holat, xabar, Bosh ekran/Orqaga, ekran rasmi: xavfsizlik qatlamlari bilan. Batafsil: `docs/STAGE8_CONTROL.md`.
+Buyruqlar: `/control`, `/phone`, `/devname`, `/phonelog`, `/yes`, `/no`.
+
+## 9-bosqich: Aql (shaxsiy AI)
+Xarakter egangizga moslashadi, xatolardan saboq oladi, neyron grafi (Hebb) o'sadi, skill'lar va ovozli xabar. Batafsil: `docs/STAGE9_MIND.md`.
+
+## 9.1: Erkin suhbat va kun rejasi
+Ohangga moslashuv, buyruqsiz tushunish, daftar rasmidan kun rejasi, Discipline tahriri, orb dizaynli ilova ekrani. `docs/STAGE9_1_SUHBAT.md`.
+
+## 9.2: yangi ekran va ilovalar kuzatuvi
+Qarang: `docs/STAGE9_2_EKRAN.md`. Buyruqlar: `/apps`, `/usage`.
+
+## 10-bosqich: xavfsizlik, zaxira, Render
+Qarang: `docs/STAGE10_XAVFSIZLIK.md`. Buyruqlar: `/backup`, `/backups`, `/restore`, `/security`. Render uchun `render.yaml`.
+
+## 11: «Hey Furqon» fonda
+Ekran o'chiq bo'lsa ham tinglaydi (Porcupine), istalgan payt o'chiriladi. `docs/STAGE11_FON_OVOZ.md`.

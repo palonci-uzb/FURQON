@@ -32,6 +32,18 @@ final class Prefs {
     String lastSyncStatus() { return sp.getString("last_sync_status", ""); }
     String schedule() { return sp.getString("schedule", "[]"); }
 
+    /** Masofaviy boshqaruv: standart O'CHIQ. Faqat foydalanuvchi ilovada aniq rozilik bilan yoqadi. */
+    boolean controlEnabled() { return sp.getBoolean("control", false); }
+    void setControlEnabled(boolean on) { sp.edit().putBoolean("control", on).apply(); }
+
+    /** «Hey Furqon» fon tinglash: standart O'CHIQ. Foydalanuvchi yoqadi va istalgan payt o'chiradi. */
+    boolean wakeEnabled() { return sp.getBoolean("wake_bg", false); }
+    void setWakeEnabled(boolean on) { sp.edit().putBoolean("wake_bg", on).apply(); }
+    String porcupineKey() { return sp.getString("pv_key", ""); }
+    void setPorcupineKey(String k) { sp.edit().putString("pv_key", k == null ? "" : k.trim()).apply(); }
+    String wakeError() { return sp.getString("wake_err", ""); }
+    void setWakeError(String e) { sp.edit().putString("wake_err", e == null ? "" : e).apply(); }
+
     boolean paired() { return !token().isEmpty() && !serverUrl().isEmpty(); }
 
     void setPairing(String server, String token, String deviceId, String tz) {
@@ -40,7 +52,7 @@ final class Prefs {
     }
 
     void clearPairing() {
-        sp.edit().remove("server").remove("token").remove("device_id").remove("version")
+        sp.edit().remove("server").remove("token").remove("device_id").remove("version").putBoolean("control", false)
             .remove("last_sync").remove("last_sync_status").putString("schedule", "[]").apply();
     }
 
