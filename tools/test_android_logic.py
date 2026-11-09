@@ -80,7 +80,8 @@ def main() -> int:
     out.mkdir()
     files += [src / "ControlLogic.java", ROOT / "tools/javatest/com/furqon/app/ControlLogicTest.java",
               src / "ChatLogic.java", ROOT / "tools/javatest/com/furqon/app/ChatLogicTest.java",
-              src / "WakeLogic.java", src / "UsageLogic.java", ROOT / "tools/javatest/com/furqon/app/WakeUsageTest.java"]
+              src / "WakeLogic.java", src / "UsageLogic.java", ROOT / "tools/javatest/com/furqon/app/WakeUsageTest.java",
+              src / "VoiceLogic.java", ROOT / "tools/javatest/com/furqon/app/VoiceLogicTest.java"]
     cvec = tmp / "control_vectors.txt"
     cvec.write_text(control_vectors(), encoding="utf-8")
     c = subprocess.run(["javac", "-d", str(out), *map(str, files)], capture_output=True, text=True)
@@ -91,7 +92,8 @@ def main() -> int:
     r2 = subprocess.run(["java", "-cp", str(out), "com.furqon.app.ControlLogicTest", str(cvec)], text=True)
     r3 = subprocess.run(["java", "-cp", str(out), "com.furqon.app.ChatLogicTest"], text=True)
     r4 = subprocess.run(["java", "-cp", str(out), "com.furqon.app.WakeUsageTest"], text=True)
-    return r.returncode or r2.returncode or r3.returncode or r4.returncode
+    r5 = subprocess.run(["java", "-cp", str(out), "com.furqon.app.VoiceLogicTest"], text=True)
+    return r.returncode or r2.returncode or r3.returncode or r4.returncode or r5.returncode
 
 
 if __name__ == "__main__":

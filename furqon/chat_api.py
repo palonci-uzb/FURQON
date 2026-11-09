@@ -2,11 +2,15 @@
 Chat Telegramdagi bilan BIR XIL miya: xotira, xarakter, AI amallari, kun rejasi. Faqat javob Telegramga emas, ilovaga qaytadi."""
 from __future__ import annotations
 
+import base64
+import binascii
 import threading
 import time
 from functools import wraps
 
 from flask import Blueprint, current_app, g, jsonify, request
+
+from .ai import stt as stt_mod
 
 MAX_TEXT = 4000
 LABELS = {"aios": "Grow Up", "discipline": "Discipline", "exercise": "Exercise"}
@@ -66,6 +70,43 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
         except Exception:  # noqa: BLE001
             pass
         return jsonify({"ok": True, "messages": list(sink) or ["…"], "brain": brain})
+
+    def app_hints(b) -> list[str]:
+        """Ovoz tanishga yordam: foydalanuvchining ilovalari (ko'p ishlatilganlari oldin)."""
+        names: list[str] = []
+        try:
+            rows = b.apps.all_with_usage() if b and b.apps else []
+            rows = sorted(rows, key=lambda r: (r.get("week_avg_sec", 0) + r.get("today_sec", 0)), reverse=True)
+            names = [str(r.get("label", "")) for r in rows]
+        except Exception:  # noqa: BLE001
+            names = []
+        for n in ("Telegram", "YouTube", "Instagram", "WhatsApp", "Chrome", "Spotify", "Gmail", "Google Maps"):
+            if n not in names:
+                names.append(n)
+        return [n for n in names if n][:40]
+
+    @bp.post("/stt")
+    @auth
+    def stt():
+        b = bot()
+        if b is None or b.router is None:
+            return jsonify({"ok": False, "error": "not_ready"}), 503
+        d = request.get_json(silent=True)
+        raw = (d or {}).get("audio_b64") if isinstance(d, dict) else None
+        if not isinstance(raw, str) or not raw or len(raw) > 4_000_000:
+            return jsonify({"ok": False, "error": "bad_audio"}), 400
+        try:
+            audio = base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError):
+            return jsonify({"ok": False, "error": "bad_audio"}), 400
+        notify_store.touch_device(g.device["id"])
+        try:
+            text, model = stt_mod.transcribe(b.router.providers, audio, str((d or {}).get("mime") or "audio/wav"),
+                                             app_hints(b))
+        except stt_mod.SttError as e:
+            code = 503 if e.kind == "no_stt" else 400 if e.kind == "bad_audio" else 502
+            return jsonify({"ok": False, "error": e.kind}), code
+        return jsonify({"ok": True, "text": text, "model": model})
 
     @bp.get("/brain")
     @auth

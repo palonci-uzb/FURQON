@@ -10,7 +10,7 @@ import yaml
 
 log = logging.getLogger("furqon.ai")
 
-TIERS = ("fast", "smart", "vision")
+TIERS = ("fast", "smart", "vision", "stt")
 
 
 @dataclass
@@ -22,6 +22,9 @@ class Provider:
     timeout: float = 30.0
     key_env: str = ""
     extra_headers: dict[str, str] = field(default_factory=dict)
+    # "Fikrlovchi" modellar (gpt-oss, Gemini 3.x) javobdan oldin ichki fikrlashga ham token sarflaydi.
+    # Savol uchun max_tokens juda kichik bo'lsa javob bo'sh qolmasligi uchun eng kam chegara.
+    min_tokens: int = 0
 
     @property
     def has_key(self) -> bool:
@@ -69,6 +72,7 @@ def load_providers(path: Path | str, environ: dict | None = None) -> tuple[list[
             timeout=float(p.get("timeout", 30)),
             key_env=key_env,
             extra_headers={str(k): str(v) for k, v in (p.get("headers") or {}).items()},
+            min_tokens=int(p.get("min_tokens", 0) or 0),
         ))
     active = [p.name for p in out if p.has_key]
     log.info("AI provayderlar: %d ta, kaliti borlari: %s", len(out), ", ".join(active) or "yo'q")

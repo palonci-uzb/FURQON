@@ -49,6 +49,10 @@ echo === 3j) Oflayn sinov: 10 (zaxira, tiklash, xavfsizlik) ===
 python tools\test_stage10.py
 if errorlevel 1 ( echo 10 SINOVI YIQILDI & pause & exit /b 1 )
 echo.
+echo === 3k) Oflayn sinov: ovozni matnga aylantirish (STT) ===
+python tools\test_stt.py
+if errorlevel 1 ( echo STT SINOVI YIQILDI & pause & exit /b 1 )
+echo.
 echo === 4) Token va sozlamalarni tekshirish ===
 python run.py --check
 echo.

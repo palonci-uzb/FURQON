@@ -5,6 +5,9 @@
 # Yangi provayder qo'shish: pastdagi blokni nusxalang. Kod o'zgartirish shart emas.
 # Faqat OpenAI formatidagi (chat/completions) provayderlar qo'llab-quvvatlanadi.
 #
+# min_tokens: (ixtiyoriy) "fikrlovchi" modellar uchun javob uzunligining eng kam chegarasi. Ichki fikrlash ham
+#         token sarflaydi, shuning uchun kichik max_tokens bilan javob bo'sh chiqishi mumkin.
+#
 # tiers:  fast  = tez va arzon (oddiy suhbat)
 #         smart = kuchliroq (tahlil, rejalar)
 #         vision = rasm o'qiy oladigan model (ixtiyoriy)
@@ -19,19 +22,24 @@ providers:
     base_url: https://api.groq.com/openai/v1
     key_env: GROQ_API_KEY
     timeout: 25
+    min_tokens: 2048
+    # llama-3.3-70b-versatile va llama-3.1-8b-instant Groq'da 2026-08-16 da o'chirilgan.
+    # Groq vision uchun hozircha model ko'rsatilmagan: rasm so'rovlari Gemini/Mistral'ga o'tadi.
     models:
-      fast: llama-3.1-8b-instant
-      smart: llama-3.3-70b-versatile
-      vision: meta-llama/llama-4-scout-17b-16e-instruct
+      fast: openai/gpt-oss-20b
+      smart: openai/gpt-oss-120b
 
   - name: gemini
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     key_env: GEMINI_API_KEY
     timeout: 30
+    min_tokens: 2048
+    # Yangi kalitlar uchun 2.5 modellar yopilgan (404). Google yangi loyihalarga 3.5 Flash-Lite va 3.8 Flash'ni tavsiya qiladi.
     models:
-      fast: gemini-2.5-flash-lite
-      smart: gemini-2.5-flash
-      vision: gemini-2.5-flash
+      fast: gemini-3.5-flash-lite
+      smart: gemini-3.8-flash
+      vision: gemini-3.8-flash
+      stt: gemini-3.8-flash          # ovozni matnga aylantirish (ilovadagi mikrofon)
 
   - name: cerebras
     base_url: https://api.cerebras.ai/v1
@@ -45,18 +53,21 @@ providers:
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
     timeout: 40
+    min_tokens: 1024
+    # Bepul Llama modellari OpenRouter'dan olib tashlangan. openrouter/free har safar mavjud bepul modelni o'zi tanlaydi.
     models:
-      fast: meta-llama/llama-3.2-3b-instruct:free
-      smart: meta-llama/llama-3.3-70b-instruct:free
+      fast: openrouter/free
+      smart: openrouter/free
 
   - name: mistral
     base_url: https://api.mistral.ai/v1
     key_env: MISTRAL_API_KEY
     timeout: 30
+    # pixtral-12b-2409 Mistral'da o'chirilgan; mistral-small-latest rasmni ham tushunadi.
     models:
       fast: mistral-small-latest
       smart: mistral-small-latest
-      vision: pixtral-12b-2409
+      vision: mistral-small-latest
 
   - name: github
     base_url: https://models.github.ai/inference

@@ -18,6 +18,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.util.Base64;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -78,6 +79,9 @@ public class HomeActivity extends Activity {
     private Prefs prefs;
     private SharedPreferences sp;
     private SpeechRecognizer recognizer;
+    private VoiceRecorder cloudRec;                    // asosiy ovoz yo'li: yozib olib serverga yuborish
+    private boolean cloudBusy = false;
+    private long cloudOffUntil = 0;                    // server ovoz tanishi ishlamasa, vaqtincha telefonnikiga o'tamiz
     private TextToSpeech tts;
     private boolean ttsReady = false, ttsWarned = false, listening = false, busy = false, speakReplies;
     private boolean resumed = false, wakeOn = false, wakeLaunch = false;
@@ -747,7 +751,7 @@ public class HomeActivity extends Activity {
 
     /** Suhbat tugagach fon xizmatini yana tinglashga qaytaradi (xizmat ishlamayotgan bo'lsa, onResume qayta yoqadi). */
     private void startWake() {
-        if (!wakeOn || wakeLaunch || listening || busy) return;
+        if (!wakeOn || wakeLaunch || listening || busy || cloudBusy) return;
         if (tts != null && tts.isSpeaking()) { ui.postDelayed(this::startWake, 1200); return; }
         WakeService.resume(this);
     }
@@ -767,7 +771,7 @@ public class HomeActivity extends Activity {
         wakeLaunch = true;
         ui.postDelayed(() -> {
             wakeLaunch = false;
-            if (listening || busy || !micOk()) { startWake(); return; }
+            if (listening || busy || cloudBusy || !micOk()) { startWake(); return; }
             speakReplies = true;
             if (speakIcon != null) speakIcon.set("sound", GOLD);
             toggleListening();
@@ -777,16 +781,111 @@ public class HomeActivity extends Activity {
     // ------------------------------------------------------------ ovoz: tinglash
     private void toggleListening() {
         if (listening) { stopListening(); return; }
+        if (cloudBusy) { toast("Ovoz tanilyapti…"); return; }
         if (!micOk()) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            toast("Telefoningizda ovoz tanish xizmati yo'q (Google ilovasi kerak). Matn yozing.");
-            return;
-        }
         stopWake();
         stopSpeaking();
+        if (System.currentTimeMillis() >= cloudOffUntil) startCloudListening();
+        else startPhoneListening();
+    }
+
+    /** Asosiy yo'l: gapni yozib olib, serverga (Gemini) yuboradi. Telefonning ovoz tanishidan ancha aniq. */
+    private void startCloudListening() {
+        listening = true;
+        micIcon.set("mic", UiKit.BAD);
+        orb.setState(OrbView.LISTENING);
+        cloudRec = new VoiceRecorder(new VoiceRecorder.Callback() {
+            @Override public void onLevel(float amp) { ui.post(() -> orb.setAmplitude(amp)); }
+
+            @Override public void onFinished(short[] pcm, int len) { ui.post(() -> transcribeCloud(pcm, len)); }
+
+            @Override public void onNoSpeech() {
+                ui.post(() -> {
+                    endListeningUi();
+                    toast("Eshitmadim, qayta urinib ko'ring.");
+                    startWakeSoon();
+                });
+            }
+
+            @Override public void onError(String message) {
+                ui.post(() -> {
+                    endListeningUi();
+                    AppLog.add(HomeActivity.this, "Yozib olish xatosi: " + message);
+                    cloudOffUntil = System.currentTimeMillis() + 60_000;
+                    toast("Mikrofon ochilmadi. Telefonning ovoz tanishiga o'tdim, qayta ayting.");
+                    startPhoneListening();
+                });
+            }
+        });
+        cloudRec.start();
+    }
+
+    private void endListeningUi() {
+        listening = false;
+        cloudRec = null;
+        micIcon.set("mic", Color.BLACK);
+        orb.setAmplitude(0f);
+        if (!busy && !cloudBusy) orb.setState(OrbView.IDLE);
+    }
+
+    private void transcribeCloud(short[] pcm, int len) {
+        endListeningUi();
+        cloudBusy = true;
+        orb.setState(OrbView.THINKING);
+        new Thread(() -> {
+            Api.Result r;
+            try {
+                JSONObject body = new JSONObject();
+                body.put("audio_b64", Base64.encodeToString(VoiceLogic.toWav(pcm, len, VoiceLogic.RATE), Base64.NO_WRAP));
+                body.put("mime", "audio/wav");
+                r = Api.post(prefs, "/api/v1/stt", body);
+            } catch (Exception e) {
+                r = new Api.Result();
+                r.error = String.valueOf(e.getMessage());
+            }
+            final Api.Result res = r;
+            ui.post(() -> onTranscribed(res));
+        }, "stt").start();
+    }
+
+    private void onTranscribed(Api.Result r) {
+        cloudBusy = false;
+        if (r.ok()) {
+            String text = r.json.optString("text", "").trim();
+            if (!text.isEmpty()) {
+                speakReplies = true;              // ovoz bilan gaplashsa, javob ham ovozda
+                speakIcon.set("sound", GOLD);
+                send(text);
+                return;
+            }
+            if (!busy) orb.setState(OrbView.IDLE);
+            toast("Eshitmadim, qayta urinib ko'ring.");
+            startWakeSoon();
+            return;
+        }
+        if (!busy) orb.setState(OrbView.IDLE);
+        if (r.code == 401) {
+            addBubble(false, ChatLogic.errorText(r.code, r.serverError()), false);
+            startWakeSoon();
+            return;
+        }
+        // server ovoz tanishi ishlamadi (kalit yo'q, limit, tarmoq): vaqtincha telefonnikiga o'tamiz
+        cloudOffUntil = System.currentTimeMillis() + 120_000;
+        AppLog.add(this, "Server ovoz tanishi ishlamadi: " + r.serverError());
+        toast("Server ovoz tanishi ishlamadi. Telefonnikiga o'tdim, qayta ayting.");
+        startPhoneListening();
+    }
+
+    /** Zaxira yo'l: telefonning o'z ovoz tanishi (aniqligi pastroq). */
+    private void startPhoneListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("Telefoningizda ovoz tanish xizmati yo'q (Google ilovasi kerak). Matn yozing.");
+            startWakeSoon();
+            return;
+        }
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new Listener());
@@ -802,6 +901,7 @@ public class HomeActivity extends Activity {
     }
 
     private void stopListening() {
+        if (cloudRec != null) { cloudRec.finishNow(); return; }      // holatni yozuvchi callback yangilaydi
         listening = false;
         micIcon.set("mic", Color.BLACK);
         if (!busy) orb.setState(OrbView.IDLE);
@@ -957,6 +1057,7 @@ public class HomeActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         ui.removeCallbacksAndMessages(null);
+        if (cloudRec != null) { cloudRec.cancel(); cloudRec = null; }
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
     }

@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,17 @@ final class AppLauncher {
         KNOWN.put("spotify", "com.spotify.music");
         KNOWN.put("gmail", "com.google.android.gm");
         KNOWN.put("maps", "com.google.android.apps.maps");
+        // o'zbekcha aytilishi / ovoz tanish yozuvi
+        KNOWN.put("yutub", "com.google.android.youtube");
+        KNOWN.put("yutube", "com.google.android.youtube");
+        KNOWN.put("teligram", "org.telegram.messenger");
+        KNOWN.put("telegramm", "org.telegram.messenger");
+        KNOWN.put("vatsap", "com.whatsapp");
+        KNOWN.put("vatsapp", "com.whatsapp");
+        KNOWN.put("votsap", "com.whatsapp");
+        KNOWN.put("insta", "com.instagram.android");
+        KNOWN.put("xrom", "com.android.chrome");
+        KNOWN.put("hrom", "com.android.chrome");
     }
 
     private AppLauncher() {}
@@ -44,6 +56,11 @@ final class AppLauncher {
             String label = String.valueOf(ri.loadLabel(pm)).toLowerCase(Locale.ROOT);
             if (label.contains(q)) return ri.activityInfo.packageName;
         }
+        // ovoz tanish biroz adashgan bo'lsa ("teligram"), eng yaqin nomni olamiz (noaniq bo'lsa ochmaymiz)
+        List<String> labels = new ArrayList<>();
+        for (ResolveInfo ri : apps) labels.add(String.valueOf(ri.loadLabel(pm)));
+        int i = VoiceLogic.bestMatch(q, labels);
+        if (i >= 0) return apps.get(i).activityInfo.packageName;
         return null;
     }
 

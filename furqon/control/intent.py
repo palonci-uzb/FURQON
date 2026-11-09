@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+_APOS = str.maketrans({"ʻ": "'", "ʼ": "'", "‘": "'", "’": "'", "`": "'"})     # o‘, g‘ kabi turli apostroflar
 _URL = re.compile(r"https://[^\s<>\"']+", re.I)
 _OPEN = r"(?:och(?:ib)?(?:\s+(?:ber|qo['`‘’]?y|yubor))?|ko['`‘’]?rsat|ishga\s+tushir)"
 _OPEN_APP = r"(?:och(?:ib)?(?:\s+(?:ber|qo['`‘’]?y|yubor))?|ishga\s+tushir)"
@@ -31,7 +32,8 @@ def _strip_device(t: str) -> tuple[str, str]:
 
 def parse_intent(text: str) -> dict | None:
     """{'action','params','device'} yoki None. Faqat qisqa (<=140 belgi) xabarlar."""
-    t = " ".join((text or "").split())
+    t = " ".join((text or "").translate(_APOS).split())
+    t = t.strip(" ,.!?;:…\"«»")          # ovozdan kelgan matn oxirida nuqta bo'lishi mumkin
     if not t or len(t) > 140 or t.startswith("/"):
         return None
     low = t.lower()
