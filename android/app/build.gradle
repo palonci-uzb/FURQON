@@ -20,6 +20,10 @@ android {
         targetSdk 34
         versionCode runNumber
         versionName '0.9.' + runNumber
+        // APK kichik bo'lishi uchun faqat zamonaviy telefon arxitekturalari
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
     }
 
     signingConfigs {
@@ -55,6 +59,8 @@ android {
 dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.1.2')
     implementation 'com.google.firebase:firebase-messaging'
-    // «Hey Furqon» fon tinglash: telefonning o'zida ishlaydigan uyg'otish so'zi aniqlagichi
-    implementation 'ai.picovoice:porcupine-android:3.0.3'
+    // «Hey Furqon» fon tinglash: sherpa-onnx (app/libs/ ichidagi .aar fayl, versiyadan qat'i nazar topiladi)
+    implementation fileTree(dir: 'libs', include: ['*.aar'])
+    // sherpa-onnx Kotlin'da yozilgan, shuning uchun ish vaqtida Kotlin kutubxonasi kerak
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }

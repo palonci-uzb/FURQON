@@ -2,7 +2,6 @@ package com.furqon.app;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -698,11 +697,11 @@ public class HomeActivity extends Activity {
     private void toggleWake() {
         if (wakeOn) { setWake(false); return; }
         if (!micOk()) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC + 1); return; }
-        if (!WakeService.keywordPresent(this)) {
-            toast("«hey_furqon.ppn» fayli topilmadi. Uni android/app/src/main/assets/ papkasiga qo'ying va ilovani qayta yig'ing.");
+        String miss = WakeService.missing(this);
+        if (!miss.isEmpty()) {
+            toast("«Hey Furqon» uchun android/app/src/main/assets/kws/ papkasida yetishmayapti: " + miss);
             return;
         }
-        if (prefs.porcupineKey().isEmpty()) { askKey(); return; }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_MIC + 2);
             return;
@@ -737,25 +736,6 @@ public class HomeActivity extends Activity {
             toast("Ekran o'chiq paytda ochilishi uchun FURQON'ga «to'liq ekran bildirishnomalari» ruxsatini bering.");
             startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
         } catch (RuntimeException ignored) { }
-    }
-
-    private void askKey() {
-        final EditText et = new EditText(this);
-        et.setSingleLine(true);
-        et.setHint("Picovoice AccessKey");
-        et.setPadding(UiKit.dp(this, 20), UiKit.dp(this, 12), UiKit.dp(this, 20), UiKit.dp(this, 12));
-        new AlertDialog.Builder(this)
-            .setTitle("Picovoice AccessKey")
-            .setMessage("console.picovoice.ai dan bepul AccessKey oling va shu yerga qo'ying. Faqat shu telefonda saqlanadi.")
-            .setView(et)
-            .setPositiveButton("Saqlash", (dlg, which) -> {
-                String k = et.getText().toString().trim();
-                if (k.length() < 20) { toast("Kalit juda qisqa. To'liq nusxalang."); return; }
-                prefs.setPorcupineKey(k);
-                toggleWake();
-            })
-            .setNegativeButton("Bekor", null)
-            .show();
     }
 
     private void updateWakeUi() {
