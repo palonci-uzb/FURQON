@@ -18,6 +18,16 @@ settings:
   max_attempts: 8           # bitta savol uchun eng ko'pi bilan nechta provayder sinab ko'riladi
 
 providers:
+  # Claude (thinking) modeli: kuchli, lekin sekinroq va pullik bo'lishi mumkin. Shuning uchun faqat "smart" darajada.
+  # "fast" (oddiy suhbat) so'rovlari unga bormaydi, pul tejaladi.
+  - name: unorouter
+    base_url: https://api.unorouter.com/v1
+    key_env: UNOROUTER_API_KEY
+    timeout: 40
+    min_tokens: 2048
+    models:
+      smart: claude-sonnet-5-thinking
+
   - name: groq
     base_url: https://api.groq.com/openai/v1
     key_env: GROQ_API_KEY
@@ -28,6 +38,15 @@ providers:
     models:
       fast: openai/gpt-oss-20b
       smart: openai/gpt-oss-120b
+
+  - name: apinext
+    base_url: https://apinext.bond/v1
+    key_env: APINEXT_API_KEY
+    timeout: 30
+    min_tokens: 1024
+    models:
+      fast: free/glm-5.3-flash
+      smart: free/glm-5.3-flash
 
   - name: gemini
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
