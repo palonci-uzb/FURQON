@@ -11,6 +11,7 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, request
 
 from .ai import stt as stt_mod
+from .ai import tts as tts_mod
 
 MAX_TEXT = 4000
 LABELS = {"aios": "Grow Up", "discipline": "Discipline", "exercise": "Exercise"}
@@ -107,6 +108,21 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
             code = 503 if e.kind == "no_stt" else 400 if e.kind == "bad_audio" else 502
             return jsonify({"ok": False, "error": e.kind}), code
         return jsonify({"ok": True, "text": text, "model": model})
+
+    @bp.post("/tts")
+    @auth
+    def tts():
+        d = request.get_json(silent=True)
+        text = str((d or {}).get("text", "")).strip() if isinstance(d, dict) else ""
+        if not text or len(text) > tts_mod.MAX_CHARS:
+            return jsonify({"ok": False, "error": "bad_text"}), 400
+        notify_store.touch_device(g.device["id"])
+        try:
+            audio = tts_mod.synthesize(text)
+        except tts_mod.TtsError as e:
+            code = 400 if e.kind == "bad_text" else 503 if e.kind == "no_tts" else 502
+            return jsonify({"ok": False, "error": e.kind}), code
+        return jsonify({"ok": True, "mime": "audio/mpeg", "audio_b64": base64.b64encode(audio).decode()})
 
     @bp.get("/brain")
     @auth

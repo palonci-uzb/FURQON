@@ -4,3 +4,4 @@ requests>=2.31
 python-dotenv>=1.0
 tzdata>=2024.1
 google-auth>=2.23
+edge-tts>=6.1.9
