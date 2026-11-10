@@ -130,7 +130,7 @@ class AIRouter:
     def _attempt(self, p: Provider, model: str, messages: list[dict], max_tokens: int,
                  temperature: float, timeout: float) -> tuple[dict | None, _Fail | None, int]:
         headers = {"Authorization": f"Bearer {p.key}", "Content-Type": "application/json", **p.extra_headers}
-        body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+        body = {"model": model, "messages": messages, "max_tokens": max(max_tokens, p.min_tokens), "temperature": temperature}
         t0 = self._clock()
         try:
             r = self._s.post(f"{p.base_url}/chat/completions", json=body, headers=headers, timeout=timeout)

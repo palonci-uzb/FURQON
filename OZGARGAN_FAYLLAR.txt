@@ -1,0 +1,7 @@
+ASOSIY (server) - ustiga yozing:
+  furqon/ai/router.py   -> min_tokens endi haqiqatan ishlaydi (max_tokens = max(so'ralgan, provayder.min_tokens))
+  providers.yaml        -> sizning yangi ro'yxatingiz (o'zgarmagan, xavfsizlik uchun nusxa)
+Sizning fayllaringiz SAQLANDI (tegilmadi): ai/stt.py, ai/providers.py, chat_api.py (/stt), control/intent.py, __init__.py, telegram_api.py
+qolgan_ixtiyoriy/ -> android va tools: faqat v1.1 dizayn Androidini hali qo'ymagan bo'lsangiz.
+  OGOHLIK: ilovadagi mikrofon /api/v1/stt ni chaqiradigan o'z Android o'zgarishlaringiz bo'lsa, ularni yuboring - ustiga yozmang.
+Render muhitiga yangi kalitlar: UNOROUTER_API_KEY, APINEXT_API_KEY (kalit qiymatlarini faylga yozmang).

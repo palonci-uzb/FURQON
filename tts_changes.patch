@@ -1,0 +1,203 @@
+--- a/furqon/chat_api.py
++++ b/furqon/chat_api.py
+@@ -11,6 +11,7 @@
+ from flask import Blueprint, current_app, g, jsonify, request
+ 
+ from .ai import stt as stt_mod
++from .ai import tts as tts_mod
+ 
+ MAX_TEXT = 4000
+ LABELS = {"aios": "Grow Up", "discipline": "Discipline", "exercise": "Exercise"}
+@@ -108,6 +109,21 @@
+             return jsonify({"ok": False, "error": e.kind}), code
+         return jsonify({"ok": True, "text": text, "model": model})
+ 
++    @bp.post("/tts")
++    @auth
++    def tts():
++        d = request.get_json(silent=True)
++        text = str((d or {}).get("text", "")).strip() if isinstance(d, dict) else ""
++        if not text or len(text) > tts_mod.MAX_CHARS:
++            return jsonify({"ok": False, "error": "bad_text"}), 400
++        notify_store.touch_device(g.device["id"])
++        try:
++            audio = tts_mod.synthesize(text)
++        except tts_mod.TtsError as e:
++            code = 400 if e.kind == "bad_text" else 503 if e.kind == "no_tts" else 502
++            return jsonify({"ok": False, "error": e.kind}), code
++        return jsonify({"ok": True, "mime": "audio/mpeg", "audio_b64": base64.b64encode(audio).decode()})
++
+     @bp.get("/brain")
+     @auth
+     def brain_graph():
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -4,3 +4,4 @@
+ python-dotenv>=1.0
+ tzdata>=2024.1
+ google-auth>=2.23
++edge-tts>=6.1.9
+--- a/android/app/src/main/java/com/furqon/app/HomeActivity.java
++++ b/android/app/src/main/java/com/furqon/app/HomeActivity.java
+@@ -41,10 +41,18 @@
+ import org.json.JSONArray;
+ import org.json.JSONObject;
+ 
++import java.io.File;
++import java.io.FileOutputStream;
+ import java.util.ArrayList;
+ import java.util.Calendar;
+ import java.util.List;
+ import java.util.Locale;
++import java.util.concurrent.Callable;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
+ 
+ /**
+  * FURQON asosiy ekrani. Keng ekran (planshet, telefon yotiq): 3 ustun: chap menyu, markazda shar va suhbat, o'ngda soat,
+@@ -83,6 +91,9 @@
+     private boolean cloudBusy = false;
+     private long cloudOffUntil = 0;                    // server ovoz tanishi ishlamasa, vaqtincha telefonnikiga o'tamiz
+     private TextToSpeech tts;
++    private android.media.MediaPlayer player;            // server ovozi (MP3) ijrochisi
++    private volatile int speakGen = 0;                   // yangi gapirish/to'xtatishda oshadi: eski oqim to'xtaydi
++    private volatile boolean serverSpeaking = false;
+     private boolean ttsReady = false, ttsWarned = false, listening = false, busy = false, speakReplies;
+     private boolean resumed = false, wakeOn = false, wakeLaunch = false;
+     private TextView typingBubble;
+@@ -752,7 +763,7 @@
+     /** Suhbat tugagach fon xizmatini yana tinglashga qaytaradi (xizmat ishlamayotgan bo'lsa, onResume qayta yoqadi). */
+     private void startWake() {
+         if (!wakeOn || wakeLaunch || listening || busy || cloudBusy) return;
+-        if (tts != null && tts.isSpeaking()) { ui.postDelayed(this::startWake, 1200); return; }
++        if ((tts != null && tts.isSpeaking()) || serverSpeaking) { ui.postDelayed(this::startWake, 1200); return; }
+         WakeService.resume(this);
+     }
+ 
+@@ -982,16 +993,101 @@
+     /** TTS ovoz balandligini bermaydi, shuning uchun gapirayotganda shar «nafas oladi» (sun'iy to'lqin). */
+     private final Runnable pulse = new Runnable() {
+         @Override public void run() {
+-            if (tts != null && tts.isSpeaking()) {
++            if ((tts != null && tts.isSpeaking()) || serverSpeaking) {
+                 orb.setAmplitude(0.35f + 0.35f * (float) Math.abs(Math.sin(System.currentTimeMillis() / 140.0)));
+                 ui.postDelayed(this, 60);
+             }
+         }
+     };
+ 
++    /** Asosiy yo'l: serverdan o'zbekcha ovoz (MP3) olib ijro etadi. Server ishlamasa telefonning o'z TTS'iga tushadi. */
+     private void speak(String text) {
++        final List<String> parts = ChatLogic.speechChunks(text, 600);
++        if (parts.isEmpty()) return;
++        if (tts != null) tts.stop();
++        final int gen = ++speakGen;
++        stopPlayer();
++        serverSpeaking = true;
++        orb.setState(OrbView.SPEAKING);
++        ui.post(pulse);
++        new Thread(() -> {
++            ExecutorService ex = Executors.newSingleThreadExecutor();
++            int failedAt = -1;
++            try {
++                Future<File> next = ex.submit((Callable<File>) () -> fetchAudio(parts.get(0)));
++                for (int i = 0; i < parts.size() && gen == speakGen; i++) {
++                    File cur = next.get();
++                    if (i + 1 < parts.size()) {
++                        final int j = i + 1;
++                        next = ex.submit((Callable<File>) () -> fetchAudio(parts.get(j)));   // keyingisini oldindan tayyorlaydi
++                    }
++                    if (cur == null) { failedAt = i; break; }
++                    playFile(cur, gen);
++                    cur.delete();
++                }
++            } catch (Exception e) {
++                failedAt = 0;
++            } finally {
++                ex.shutdownNow();
++            }
++            if (gen != speakGen) return;                   // foydalanuvchi to'xtatdi yoki yangi javob keldi
++            serverSpeaking = false;
++            if (failedAt >= 0) {
++                StringBuilder rest = new StringBuilder();
++                for (int k = failedAt; k < parts.size(); k++) rest.append(parts.get(k)).append(' ');
++                ui.post(() -> speakLocal(rest.toString()));
++                return;
++            }
++            ui.post(() -> { if (tts == null || !tts.isSpeaking()) { orb.setState(OrbView.IDLE); startWakeSoon(); } });
++        }).start();
++    }
++
++    /** Matnni serverda ovozga aylantirib, vaqtinchalik MP3 fayl qaytaradi (xato bo'lsa null). */
++    private File fetchAudio(String text) {
++        try {
++            Api.Result r = Api.post(prefs, "/api/v1/tts", new JSONObject().put("text", text));
++            if (!r.ok()) return null;
++            byte[] data = Base64.decode(r.json.optString("audio_b64", ""), Base64.DEFAULT);
++            if (data.length == 0) return null;
++            File f = File.createTempFile("tts", ".mp3", getCacheDir());
++            try (FileOutputStream os = new FileOutputStream(f)) { os.write(data); }
++            return f;
++        } catch (Exception e) {
++            return null;
++        }
++    }
++
++    /** Orqa oqimda: faylni ijro etib, tugaguncha (yoki gen o'zgarguncha) kutadi. */
++    private void playFile(File f, int gen) {
++        android.media.MediaPlayer mp = new android.media.MediaPlayer();
++        try {
++            CountDownLatch done = new CountDownLatch(1);
++            mp.setDataSource(f.getPath());
++            mp.setOnCompletionListener(m -> done.countDown());
++            mp.setOnErrorListener((m, what, extra) -> { done.countDown(); return true; });
++            mp.prepare();
++            if (gen != speakGen) return;
++            player = mp;
++            mp.start();
++            while (!done.await(200, TimeUnit.MILLISECONDS)) {
++                if (gen != speakGen) break;
++            }
++        } catch (Exception ignored) {
++        } finally {
++            if (player == mp) player = null;
++            try { mp.stop(); } catch (Exception ignored) { }
++            try { mp.release(); } catch (Exception ignored) { }
++        }
++    }
++
++    private void stopPlayer() {
++        android.media.MediaPlayer p = player;
++        if (p != null) { try { p.stop(); } catch (Exception ignored) { } }
++    }
++
++    private void speakLocal(String text) {
+         if (!ttsReady) {
+-            if (!ttsWarned) { ttsWarned = true; toast("Telefoningizda o'zbekcha ovoz (TTS) topilmadi: javoblar matn bo'lib qoladi. Sozlamalar > Matnni ovozga aylantirish."); }
++            if (!ttsWarned) { ttsWarned = true; toast("Ovoz serveri ishlamadi va telefoningizda o'zbekcha TTS yo'q: javob matn bo'lib qoladi."); }
+             return;
+         }
+         List<String> parts = ChatLogic.speechChunks(text, ChatLogic.TTS_CHUNK);
+@@ -1001,6 +1097,9 @@
+     }
+ 
+     private void stopSpeaking() {
++        speakGen++;
++        serverSpeaking = false;
++        stopPlayer();
+         if (tts != null) tts.stop();
+         orb.setState(busy ? OrbView.THINKING : OrbView.IDLE);
+     }
+@@ -1059,6 +1158,9 @@
+         ui.removeCallbacksAndMessages(null);
+         if (cloudRec != null) { cloudRec.cancel(); cloudRec = null; }
+         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
++        speakGen++;
++        serverSpeaking = false;
++        stopPlayer();
+         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
+     }
+ }
