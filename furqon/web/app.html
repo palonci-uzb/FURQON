@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#050a1c">
 <title>FURQON</title>
+<link rel="icon" type="image/png" href="/app/icon.png">
+<link rel="apple-touch-icon" href="/app/icon.png">
 <style>
 :root{
   --bg:#040813;--gold:#f3bb4e;--gold2:#ffdf9a;--blue:#3d7cff;--blue2:#7fb0ff;--ink:#eaf0ff;--mut:#8f9cc0;
@@ -303,7 +305,7 @@ body.has3d #orb svg{display:none}
       <img class="logoimg" src="/app/logo.png" alt="FURQON" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
       <div class="logofb" style="display:none">
         <svg viewBox="0 0 100 100"><path d="M50 6 C34 22 22 34 22 50 C22 60 26 66 32 70 H68 C74 66 78 60 78 50 C78 34 66 22 50 6Z" fill="none" stroke="#f3bb4e" stroke-width="3"/><path d="M50 27 L55 42 L70 38 L60 50 L70 62 L55 58 L50 73 L45 58 L30 62 L40 50 L30 38 L45 42Z" fill="#f3bb4e"/></svg>
-        <b>FURQON</b><i>Clarity beyond the noise</i></div>
+        <b>FURQON</b><i>Haqiqatni nomoyon etuvchi</i></div>
     </div>
     <nav class="nav" id="nav">
       <button class="on" data-go="home"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Bosh sahifa</button>
@@ -389,7 +391,8 @@ var $=function(s,r){return (r||document).querySelector(s)};
 var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
 var TOKEN="",busy=false,voiceOut=false,tier="smart",msgs=[];
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
-TOKEN=store("furqon_token")||"";voiceOut=store("furqon_voice")==="1";
+try{var hm=/[#&]t=([A-Za-z0-9_\-\.]+)/.exec(location.hash||"");if(hm){store("furqon_token",hm[1]);history.replaceState(null,"",location.pathname+location.search)}}catch(e){}
+TOKEN=store("furqon_token")||"";var NATIVE=!!window.FurqonAndroid;voiceOut=store("furqon_voice")==="1";
 try{msgs=JSON.parse(store("furqon_msgs")||"[]")||[]}catch(e){msgs=[]}
 
 /* ---- tarmoq ---- */
@@ -405,7 +408,7 @@ function toast(t){var e=$("#toast");e.textContent=t;e.style.display="block";clea
 
 /* ---- kirish ---- */
 function showLogin(m){$("#login").className="show";$("#lerr").textContent=m||""}
-function logout(silent){TOKEN="";store("furqon_token",null);showLogin(silent?"Seans tugadi, qayta kiring":"")}
+function logout(silent){try{if(window.FurqonAndroid&&!silent)window.FurqonAndroid.unpair()}catch(e){}TOKEN="";store("furqon_token",null);showLogin(silent?"Seans tugadi, qayta kiring":"")}
 $("#lgo").onclick=function(){
   var c=$("#code").value.trim();if(!c)return;$("#lerr").textContent="";
   fetch("/api/v1/register",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -580,11 +583,12 @@ function openSettings(){
     '<p class="muted">«Tez» — oddiy suhbat uchun, «Aqlli» — chuqur fikrlash uchun. API kalitlari faqat serverda saqlanadi, bu yerda ko\'rinmaydi.</p></div>'+
     '<div class="act"><button class="mvoice"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Ovozli javob<span class="tog"></span></button>'+
     '<button id="mclear"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Shu qurilmadagi suhbat tarixini tozalash</button>'+
-    '<button id="mout"><svg class="ic" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>Chiqish (qurilmani uzish)</button></div>';
+    ''+(NATIVE?'<button id="mphone"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Telefon sozlamalari va «Hi FURQON»</button>':'')+'<button id="mout"><svg class="ic" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>Chiqish (qurilmani uzish)</button></div>';
   openPanel("Sozlamalar",box,function(){
     $$(".mtier button",box).forEach(function(b){b.onclick=function(){setTier(b.getAttribute("data-t"))}});paintTier();
     $(".mvoice",box).onclick=function(){toggleVoice()};paintVoice();
     $("#mclear",box).onclick=function(){msgs=[];save();renderAll();closePanel();toast("Tozalandi")};
+    if(NATIVE&&$("#mphone",box))$("#mphone",box).onclick=function(){window.FurqonAndroid.openSettings()};
     $("#mout",box).onclick=function(){closePanel();logout(false)};
   });
 }

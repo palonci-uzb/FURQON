@@ -245,6 +245,24 @@ def web_app_page_and_ai_endpoints():
     assert c.get("/api/v1/ai", headers=H).get_json()["tier"] == "fast"
 
 
+
+@test
+def android_webview_host_and_logo():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    man = (root/"android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+    assert ".FurqonWebActivity" in man
+    home = (root/"android/app/src/main/java/com/furqon/app/HomeActivity.java").read_text(encoding="utf-8")
+    assert "FurqonWebActivity.class" in home and '"native"' in home
+    ic = (root/"android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").read_text(encoding="utf-8")
+    assert "ic_launcher_art" in ic
+    assert (root/"android/app/src/main/res/drawable-nodpi/ic_launcher_art.png").stat().st_size > 5000
+    html = (root/"furqon/web/app.html").read_text(encoding="utf-8")
+    assert "FurqonAndroid" in html and "#t=" not in html.split("<script")[0]
+    for n in ("logo.png", "icon.png"):
+        assert (root/"furqon/web"/n).stat().st_size > 5000
+
+
 def main() -> int:
     print(f"\nNatija: {len(PASSED)} ta o'tdi, {len(FAILED)} ta yiqildi")
     for n, tb in FAILED:
@@ -254,3 +272,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

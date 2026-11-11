@@ -1,0 +1,143 @@
+package com.furqon.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/**
+ * Yangi FURQON interfeysi (server /app sahifasi) — haqiqiy Android ilova ichida.
+ * Faqat o'z serveri (https) ichida ishlaydi; kalit/token faqat qurilmada saqlanadi.
+ */
+public class FurqonWebActivity extends Activity {
+    private static final int REQ_MIC = 71;
+    private WebView web;
+    private PermissionRequest pendingPerm;
+    private String host = "";
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Prefs prefs = Prefs.of(this);
+        if (!prefs.paired()) { goNative(); return; }
+        Window w = getWindow();
+        w.setStatusBarColor(Color.parseColor("#050A1C"));
+        w.setNavigationBarColor(Color.parseColor("#050A1C"));
+        if (Build.VERSION.SDK_INT >= 23) {
+            w.getDecorView().setSystemUiVisibility(0);
+        }
+        String base = prefs.serverUrl().trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        Uri u = Uri.parse(base);
+        host = u.getHost() == null ? "" : u.getHost();
+        if (!"https".equals(u.getScheme()) && !isLocal(host)) { goNative(); return; }
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#050A1C"));
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        web.addJavascriptInterface(new Bridge(), "FurqonAndroid");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri t = r.getUrl();
+                if (host.equalsIgnoreCase(t.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, t)); } catch (Exception ignored) { }
+                return true;
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
+                if (r.isForMainFrame()) v.loadData(offlineHtml(), "text/html; charset=utf-8", "utf-8");
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    boolean audio = false;
+                    for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) audio = true;
+                    if (!audio || !host.equalsIgnoreCase(Uri.parse(req.getOrigin().toString()).getHost())) { req.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        pendingPerm = req;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                    }
+                }});
+            }
+        });
+        // token URL fragment orqali beriladi (serverga yuborilmaydi), sahifa uni o'qib, tozalaydi
+        web.loadUrl(base + "/app#t=" + prefs.token());
+    }
+
+    private static boolean isLocal(String h) {
+        return "localhost".equals(h) || "10.0.2.2".equals(h) || h.startsWith("192.168.");
+    }
+
+    private String offlineHtml() {
+        return "<html><body style='background:#050a1c;color:#e8eefc;font-family:sans-serif;text-align:center;padding-top:30vh'>"
+             + "<h2 style='color:#e9c46a'>FURQON</h2><p>Serverga ulanib bo'lmadi.</p>"
+             + "<button style='padding:12px 22px;border-radius:12px;border:0;background:#e9c46a;font-size:16px' "
+             + "onclick='FurqonAndroid.reload()'>Qayta urinish</button></body></html>";
+    }
+
+    private void goNative() {
+        Intent i = new Intent(this, HomeActivity.class);
+        i.putExtra("native", true);
+        startActivity(i);
+        finish();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_MIC && pendingPerm != null) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED)
+                pendingPerm.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else pendingPerm.deny();
+            pendingPerm = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) { web.removeJavascriptInterface("FurqonAndroid"); web.destroy(); }
+        super.onDestroy();
+    }
+
+    /** Sahifadan chaqiriladi (faqat o'z sahifamiz yuklanadi). */
+    private class Bridge {
+        @JavascriptInterface public void openSettings() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                Intent i = new Intent(FurqonWebActivity.this, SettingsActivity.class);
+                startActivity(i);
+            }});
+        }
+        @JavascriptInterface public void reload() {
+            runOnUiThread(new Runnable() { @Override public void run() { recreate(); }});
+        }
+        @JavascriptInterface public void unpair() {
+            Prefs.of(FurqonWebActivity.this).clearPairing();
+        }
+    }
+}

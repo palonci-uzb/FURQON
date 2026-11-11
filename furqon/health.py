@@ -49,7 +49,7 @@ def create_app(cfg: Config, db: Database, router=None, center=None, ticks=None, 
     def web_asset(name):
         """Ixtiyoriy rasmlar: web/bg.(jpg|webp|png) fon, web/orb.png markaz nuri, web/logo.png logotip."""
         import os
-        if name not in ("bg.jpg", "bg.webp", "bg.png", "bgm.webp", "bgm.jpg", "orb.png", "logo.png"):
+        if name not in ("bg.jpg", "bg.webp", "bg.png", "bgm.webp", "bgm.jpg", "orb.png", "logo.png", "icon.png"):
             return "", 404
         path = os.path.join(os.path.dirname(__file__), "web", name)
         if not os.path.isfile(path):
