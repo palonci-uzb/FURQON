@@ -34,6 +34,32 @@ def create_app(cfg: Config, db: Database, router=None, center=None, ticks=None, 
     def index():
         return f"FURQON AI OS v{__version__} (stage {STAGE}: {STAGE_NAME}) ishlayapti", 200
 
+    @app.get("/app")
+    def web_app():
+        """FURQON veb-interfeysi: kompyuter brauzeri, Windows 8.1 va Telegram Mini App uchun."""
+        import os
+        path = os.path.join(os.path.dirname(__file__), "web", "app.html")
+        with open(path, "rb") as f:
+            data = f.read()
+        r = app.response_class(data, mimetype="text/html")
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+    @app.get("/app/<name>")
+    def web_asset(name):
+        """Ixtiyoriy rasmlar: web/bg.(jpg|webp|png) fon, web/orb.png markaz nuri, web/logo.png logotip."""
+        import os
+        if name not in ("bg.jpg", "bg.webp", "bg.png", "bgm.webp", "bgm.jpg", "orb.png", "logo.png"):
+            return "", 404
+        path = os.path.join(os.path.dirname(__file__), "web", name)
+        if not os.path.isfile(path):
+            return "", 404
+        with open(path, "rb") as f:
+            data = f.read()
+        r = app.response_class(data, mimetype="image/" + ("jpeg" if name.endswith(".jpg") else name.rsplit(".", 1)[1]))
+        r.headers["Cache-Control"] = "public, max-age=3600"
+        return r
+
     @app.get("/health")
     def health():
         db_ok = db.ping()

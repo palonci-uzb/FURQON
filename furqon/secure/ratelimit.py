@@ -70,7 +70,12 @@ def install_security(app: Flask, general_per_min: int = 240, register_per_min: i
     @app.after_request
     def _headers(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        resp.headers.setdefault("X-Frame-Options", "DENY")
+        if request.path == "/app" or request.path.startswith("/app/"):
+            # Telegram Mini App (Telegram Web/Desktop iframe) uchun faqat Telegram ramkaga olishi mumkin
+            resp.headers.setdefault("Content-Security-Policy",
+                                    "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://telegram.org")
+        else:
+            resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         if request.path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"

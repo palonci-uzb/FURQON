@@ -1,7 +1,7 @@
-ASOSIY (server) - ustiga yozing:
-  furqon/ai/router.py   -> min_tokens endi haqiqatan ishlaydi (max_tokens = max(so'ralgan, provayder.min_tokens))
-  providers.yaml        -> sizning yangi ro'yxatingiz (o'zgarmagan, xavfsizlik uchun nusxa)
-Sizning fayllaringiz SAQLANDI (tegilmadi): ai/stt.py, ai/providers.py, chat_api.py (/stt), control/intent.py, __init__.py, telegram_api.py
-qolgan_ixtiyoriy/ -> android va tools: faqat v1.1 dizayn Androidini hali qo'ymagan bo'lsangiz.
-  OGOHLIK: ilovadagi mikrofon /api/v1/stt ni chaqiradigan o'z Android o'zgarishlaringiz bo'lsa, ularni yuboring - ustiga yozmang.
-Render muhitiga yangi kalitlar: UNOROUTER_API_KEY, APINEXT_API_KEY (kalit qiymatlarini faylga yozmang).
+FURQON veb-interfeysi (/app) - rasmiy rasmlar asosida. Hammasini ustiga yozing (REPLACE_2..5 o'rniga shu bitta).
+furqon/web/app.html   - interfeys (desktop va telefon uchun alohida kompozitsiya)
+furqon/web/bg.webp    - desktop orqa fon (sizning rasmingizdagi manzara, UI tozalangan)
+furqon/web/bgm.webp   - telefon orqa fon
+furqon/web/orb.png    - markaziy nurli shar, furqon/web/logo.png - logotip
+furqon/health.py, chat_api.py (sizning /stt saqlangan + /api/v1/ai), secure/ratelimit.py, ai/router.py (min_tokens), providers.yaml, tools/test_stage9c.py
+Render'ga: git add furqon/web && git commit && git push. Kalitlar: UNOROUTER_API_KEY, APINEXT_API_KEY.

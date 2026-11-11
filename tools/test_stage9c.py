@@ -219,6 +219,32 @@ def brain_graph_and_chat_brain_field():
     assert "brain" in r and set(r["brain"]) == {"active", "related"}
 
 
+@test
+def web_app_page_and_ai_endpoints():
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    c = app.test_client()
+    r = c.get("/app")                                   # kirishsiz ochiladi (login ekrani o'zi bor)
+    assert r.status_code == 200 and b"FURQON" in r.data and b"/api/v1" in r.data
+    assert "X-Frame-Options" not in r.headers and "frame-ancestors" in r.headers["Content-Security-Policy"]
+    assert c.get("/").headers["X-Frame-Options"] == "DENY"
+    assert b"api_key" not in r.data.lower() and b"sk-" not in r.data
+    assert c.get("/app/bg.jpg").status_code in (200, 404) and c.get("/app/../config.py").status_code == 404 and c.get("/app/x.py").status_code == 404
+    assert c.get("/api/v1/ai").status_code == 401 and c.post("/api/v1/ai", json={"tier": "fast"}).status_code == 401
+    _, tok = store.register_device("Veb", "web", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    j = c.get("/api/v1/ai", headers=H).get_json()
+    assert j["ok"] and j["tier"] == "smart" and j["providers"] == [] and j["ready"] is False
+    assert c.post("/api/v1/ai", headers=H, json={"tier": "fast"}).get_json()["tier"] == "fast"
+    assert bot.tier() == "fast"
+    assert c.post("/api/v1/ai", headers=H, json={"tier": "../x"}).status_code == 400
+    assert c.get("/api/v1/ai", headers=H).get_json()["tier"] == "fast"
+
+
 def main() -> int:
     print(f"\nNatija: {len(PASSED)} ta o'tdi, {len(FAILED)} ta yiqildi")
     for n, tb in FAILED:

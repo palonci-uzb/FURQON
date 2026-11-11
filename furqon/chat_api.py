@@ -11,7 +11,6 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, request
 
 from .ai import stt as stt_mod
-from .ai import tts as tts_mod
 
 MAX_TEXT = 4000
 LABELS = {"aios": "Grow Up", "discipline": "Discipline", "exercise": "Exercise"}
@@ -109,20 +108,29 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
             return jsonify({"ok": False, "error": e.kind}), code
         return jsonify({"ok": True, "text": text, "model": model})
 
-    @bp.post("/tts")
+    @bp.get("/ai")
     @auth
-    def tts():
+    def ai_state():
+        b = bot()
+        r = b.router if b else None
+        prov = []
+        if r is not None:
+            for x in r.status():
+                if x["state"] != "kalit yo'q":
+                    prov.append({"name": x["name"], "state": x["state"], "wait": x["wait"]})
+        return jsonify({"ok": True, "tier": b.tier() if b else "smart", "providers": prov,
+                        "ready": bool(r is not None and r.active_count())})
+
+    @bp.post("/ai")
+    @auth
+    def ai_set():
+        b = bot()
         d = request.get_json(silent=True)
-        text = str((d or {}).get("text", "")).strip() if isinstance(d, dict) else ""
-        if not text or len(text) > tts_mod.MAX_CHARS:
-            return jsonify({"ok": False, "error": "bad_text"}), 400
-        notify_store.touch_device(g.device["id"])
-        try:
-            audio = tts_mod.synthesize(text)
-        except tts_mod.TtsError as e:
-            code = 400 if e.kind == "bad_text" else 503 if e.kind == "no_tts" else 502
-            return jsonify({"ok": False, "error": e.kind}), code
-        return jsonify({"ok": True, "mime": "audio/mpeg", "audio_b64": base64.b64encode(audio).decode()})
+        v = str((d or {}).get("tier", "")).lower() if isinstance(d, dict) else ""
+        if b is None or v not in ("smart", "fast"):
+            return jsonify({"ok": False, "error": "bad_tier"}), 400
+        b.db.set_setting("tier", v)
+        return jsonify({"ok": True, "tier": v})
 
     @bp.get("/brain")
     @auth
