@@ -129,7 +129,7 @@ public class FurqonWebActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void openSettings() {
             runOnUiThread(new Runnable() { @Override public void run() {
-                Intent i = new Intent(FurqonWebActivity.this, SettingsActivity.class);
+                Intent i = new Intent(FurqonWebActivity.this, MainActivity.class);
                 startActivity(i);
             }});
         }

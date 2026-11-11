@@ -52,17 +52,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ChatActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ListenActivity" android:exported="false" />
-        <activity android:name=".BrainActivity" android:exported="false" />
-        <activity android:name=".PlanActivity" android:exported="false" />
-        <activity android:name=".AppsActivity" android:exported="false" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
-
         <!-- Yangi FURQON interfeysi (server /app) -->
         <activity
             android:name=".FurqonWebActivity"
