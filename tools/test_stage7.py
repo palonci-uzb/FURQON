@@ -584,6 +584,49 @@ else:
     real_aios_e2e()
 
 
+# ================= v2: zaxira nusxa va to'liq kuzatuv =================
+@test
+def mirror_backup_two_copies_report_and_results():
+    disc_data = {"tasks": [{"planned_date": "2026-11-10", "done": True, "title": "a"},
+                           {"planned_date": "2026-11-10", "done": False, "title": "b"}]}
+    aios_data = {"results_log": [{"skill": "Listening", "score": 31, "band": 7.0, "date": "2026-11-10", "ts": 1}]}
+
+    def dh(method, route, payload):
+        if route == "export":
+            return 200, {"ok": True, "data": disc_data}
+        if route.startswith("history"):
+            return 200, {"ok": True, "total": 2, "done": 1, "percent": 50,
+                         "days": [{"date": "2026-11-10", "total": 2, "done": 1, "percent": 50, "missed": ["b"], "completed": ["a"]}]}
+        return 200, {"ok": True}
+
+    def ah(method, route, payload):
+        if route == "export":
+            return 200, {"ok": True, "data": aios_data}
+        if route == "history":
+            return 200, {"ok": True, "history": [{"date": "2026-11-09", "mode": "full", "title": "T1", "correct": 30, "total": 40, "percent": 75}],
+                         "skills": {}, "weaknesses": []}
+        if route == "results" and method == "GET":
+            return 200, {"ok": True, "results": aios_data["results_log"]}
+        if route == "results" and method == "POST":
+            return 200, {"ok": True, "result": payload}
+        return 200, {"ok": True}
+
+    ds, as_ = FakeServer(dh), FakeServer(ah)
+    cc, db, _ = mkcenter({"discipline": ds, "aios": as_})
+    assert cc.mirror.pull_all(force=True) == {"discipline": True, "aios": True}
+    assert cc.mirror.pull("discipline")[0]          # ikkinchi marta: latest + prev
+    assert db.get_setting("mirror_discipline_prev") and db.get_setting("mirror_discipline_latest")
+    assert cc.mirror.pull_all() == {}               # yangi nusxa bor: qayta tortmaydi
+    assert "1/2" in cc.mirror.discipline_report(3) and "b" in cc.mirror.discipline_report(3)
+    rt = cc.mirror.results_text()
+    assert "Listening" in rt and "7.0" in rt and "T1" in rt
+    assert "yozildi" in cc.mirror.add_result("Listening", 32, 7.5)
+    assert "oxirgi Listening testi 2026-11-10" in cc.context()
+    as_.down = True                                  # sayt uxlab yotibdi: nusxadan javob beradi
+    assert "Listening" in cc.context()
+    assert cc.mirror.pull("aios")[0] is False
+
+
 if __name__ == "__main__":
     print()
     print(f"Natija: {len(PASSED)} ta o'tdi, {len(FAILED)} ta yiqildi")

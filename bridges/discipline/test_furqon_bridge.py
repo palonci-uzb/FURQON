@@ -108,3 +108,35 @@ def test_cannot_edit_or_delete_other_users_task(env):
     assert call(env, "PATCH", f"/api/furqon/tasks/{tid}", {"title": "Hack"}, user=555).status_code == 400
     assert call(env, "DELETE", f"/api/furqon/tasks/{tid}", user=555).status_code == 400
     assert call(env, "GET", "/api/furqon/tasks").get_json()["tasks"][0]["title"] == "Mening vazifam"
+
+
+def test_v2_history_overview_export_and_isolation(env):
+    app = env.application
+    with app.app_context():
+        db.session.add(User(username="vali", display_name="Vali", password_hash="x", telegram_id=777002))
+        db.session.commit()
+    t1 = call(env, "POST", "/api/furqon/tasks", {"title": "Mening vazifam", "start_time": "08:00"}).get_json()["task"]["id"]
+    call(env, "POST", "/api/furqon/tasks", {"title": "Bajarilmagan"})
+    call(env, "POST", f"/api/furqon/tasks/{t1}/complete")
+    # boshqa foydalanuvchi o'zinikini yaratadi
+    other = call(env, "POST", "/api/furqon/tasks", {"title": "Vali sirli"}, user=777002).get_json()["task"]["id"]
+    # men uning vazifasiga tegolmayman
+    assert call(env, "POST", f"/api/furqon/tasks/{other}/complete").status_code in (400, 404)
+    assert call(env, "PATCH", f"/api/furqon/tasks/{other}", {"title": "buzildi"}).status_code in (400, 404)
+    h = call(env, "GET", "/api/furqon/history?days=3").get_json()
+    assert h["ok"] and h["total"] == 2 and h["done"] == 1 and len(h["days"]) == 3
+    assert "Bajarilmagan" in h["days"][-1]["pending"] and "08:00 Mening vazifam" in h["days"][-1]["completed"]
+    ov = call(env, "GET", "/api/furqon/overview").get_json()
+    assert ov["tasks_total"] == 2 and ov["tasks_done"] == 1
+    ex = call(env, "GET", "/api/furqon/export").get_json()["data"]
+    txt = json.dumps(ex)
+    assert len(ex["tasks"]) == 2 and "Vali sirli" not in txt and "password" not in txt and "telegram" not in txt
+    rg = call(env, "GET", "/api/furqon/tasks/range?days=1").get_json()
+    assert rg["ok"] and len(rg["tasks"]) == 2
+    assert call(env, "POST", f"/api/furqon/tasks/{t1}/undo").get_json()["task"]["done"] is False
+    r = call(env, "POST", "/api/furqon/routines", {"title": "Mashq", "weekdays": "0123456"})
+    assert r.status_code == 201
+    c = call(env, "POST", "/api/furqon/challenges", {"title": "30 kun", "target_days": 30}).get_json()["challenge"]["id"]
+    assert call(env, "POST", f"/api/furqon/challenges/{c}/checkin").status_code == 200
+    assert call(env, "GET", "/api/furqon/challenges").get_json()["challenges"]
+    assert call(env, "DELETE", f"/api/furqon/challenges/{c}").status_code == 200

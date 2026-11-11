@@ -16,6 +16,7 @@ from typing import Callable
 
 from ..memory.textparse import has_secret
 from .client import BridgeClient, Result
+from .mirror import Mirror
 from .outbox import Outbox
 from .projects import PROJECTS, Project
 
@@ -59,6 +60,7 @@ class ConnectorCenter:
                  session=None, send: Callable[[str], None] | None = None, clients: dict | None = None):
         self.db, self.memory, self.life = db, memory, life
         self.outbox = Outbox(db)
+        self.mirror = Mirror(self)
         self._send = send
         self._lock = threading.Lock()
         self.connectors: dict[str, Connector] = {}
@@ -212,7 +214,9 @@ class ConnectorCenter:
         d = self.summary_data("discipline")
         if d:
             lines.append(f"Discipline: bugun {d.get('done', '?')}/{d.get('total', '?')} vazifa bajarildi")
-        return ("Ulangan ilovalar: " + "; ".join(lines)) if lines else ""
+        dg = self.mirror.digest()
+        base = ("Ulangan ilovalar: " + "; ".join(lines)) if lines else ""
+        return (base + ("\n" if base and dg else "") + dg).strip()
 
     # ---------- matnlar ----------
     def status_text(self, live: bool = True) -> str:
@@ -308,6 +312,10 @@ class ConnectorCenter:
         out = {"queued_vocab": self.sync_vocab(), "queued_workouts": self.sync_workouts()}
         out.update(self.flush())
         self.refresh_summaries()
+        try:
+            out.update({f"mirror_{k}": v for k, v in self.mirror.pull_all().items()})
+        except Exception:  # noqa: BLE001
+            log.exception("mirror xatosi")
         return out
 
     def run_forever(self, stop: threading.Event, interval: float = 60.0) -> None:

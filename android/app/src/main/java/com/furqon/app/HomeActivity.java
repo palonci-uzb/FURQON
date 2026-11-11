@@ -25,12 +25,11 @@ public class HomeActivity extends Screen {
     /** Ulangan bo'lsa — yangi FURQON interfeysi (veb) ochiladi; "native" belgisi bilan eski ekran. */
     @Override
     protected void onCreate(Bundle b) {
+        super.onCreate(b);
         if (!getIntent().getBooleanExtra("native", false) && Prefs.of(this).paired()) {
             startActivity(new Intent(this, FurqonWebActivity.class));
             finish();
-            return;
         }
-        super.onCreate(b);
     }
 
     @Override int navIndex() { return 0; }

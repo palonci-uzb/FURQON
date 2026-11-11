@@ -47,7 +47,7 @@ HELP = (
     "/results, /mistakes, /facts, /remember <matn>, /forgetfact <raqam>\n"
     "/aios: lug'atni AIOS uchun fayl qilib olish, /suggest on|off: so'z almashtirish tavsiyasi\n"
     "/process: yangi kelganlarni xotiraga tahlil qilish\n"
-    "/connectors, /sync, /task, /tasks, /taskdone, /aiosinfo, /aioscat: AIOS va Discipline bilan ko'prik\n"
+    "/connectors, /sync, /task, /tasks, /taskdone, /aiosinfo, /aioscat: AIOS va Discipline bilan ko'prik\n/hisobot [kun], /natija, /mirror: kuzatuv, test natijalari, zaxira\n"
     "/phone, /control, /devname, /phonelog: telefonni boshqarish (ilova ochish, xarita, holat, ekran rasmi)\n"
     "/character, /brain, /lessons: xarakter, neyronlar, xatolardan saboqlar\n"
     "/skill, /s <nom> (yoki !nom): o'z buyruq zanjirlaringiz, /voice: ovozli xabar\n"

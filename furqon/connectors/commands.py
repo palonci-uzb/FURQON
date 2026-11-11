@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-CMDS = {"/connectors", "/sync", "/task", "/tasks", "/taskdone", "/aiosinfo", "/aioscat"}
+CMDS = {"/connectors", "/sync", "/task", "/tasks", "/taskdone", "/aiosinfo", "/aioscat", "/mirror", "/hisobot", "/natija"}
 
 TASK_HELP = ("Misollar:\n/task 21:00 Ingliz tilini takrorlash\n/task ertaga 09:30 Sport 45 daqiqa\n"
              "/task 2026-12-01 IELTS mock")
@@ -79,6 +79,23 @@ def handle(bot, chat_id: int, cmd: str, arg: str) -> bool:
         bot.reply(chat_id, cc.complete_task(int(m.group(1))) if m else "Foydalanish: /taskdone 12  (raqam /tasks da ko'rinadi)")
     elif cmd == "/aiosinfo":
         bot.reply(chat_id, cc.aios_text())
+    elif cmd == "/mirror":
+        if arg.lower() == "now":
+            res = {k: v for k, v in cc.mirror.pull_all(force=True).items()}
+            bot.reply(chat_id, "Zaxira olindi: " + (", ".join(f"{k}={'ok' if v else 'xato'}" for k, v in res.items()) or "ulangan ilova yo'q"))
+        else:
+            bot.reply(chat_id, cc.mirror.status_text(live=False) + "\n/mirror now - hozir yangilash")
+    elif cmd == "/hisobot":
+        bot.reply(chat_id, cc.mirror.discipline_report(int(arg) if arg.isdigit() else 7))
+    elif cmd == "/natija":
+        m = re.fullmatch(r"(?i)(reading|listening|writing|speaking|full)\s+(\d+(?:[.,]\d+)?)(?:\s+(\d(?:[.,]\d+)?))?(?:\s+(.*))?", arg)
+        if not arg:
+            bot.reply(chat_id, cc.mirror.results_text() + "\n\nYozish: /natija Listening 31 7.0")
+        elif not m:
+            bot.reply(chat_id, "Foydalanish: /natija Listening 31 7.0  (ball, band, izoh ixtiyoriy)")
+        else:
+            band = float(m.group(3).replace(",", ".")) if m.group(3) else None
+            bot.reply(chat_id, cc.mirror.add_result(m.group(1), float(m.group(2).replace(",", ".")), band, m.group(4) or ""))
     elif cmd == "/aioscat":
         if arg:
             cc.db.set_setting("aios_category", arg[:40])

@@ -82,6 +82,33 @@ conn.request("GET", "/api/furqon/summary", headers=sg.sign_headers(KEY, UID, "GE
 r2 = conn.getresponse(); r2.read()
 check("keep-alive: POST'dan keyin GET (bir ulanishda) 200", (r1.status, r2.status) == (200, 200), (r1.status, r2.status))
 conn.close()
+
+# ---- v2: tarix, natijalar, lug'at, eksport, PATCH/DELETE
+st, d = call("GET", "/api/furqon/history?limit=5")
+check("history", st == 200 and d.get("ok") and "skills" in d and "Reading" in d["skills"], (st, d))
+st, d = call("POST", "/api/furqon/results", {"skill": "listening", "score": 31, "band": 7.0, "date": "2026-11-10", "note": "Cambridge 17"})
+check("results/add Listening", st == 200 and d["result"]["skill"] == "Listening", (st, d))
+call("POST", "/api/furqon/results", {"skill": "listening", "score": 31, "band": 7.0, "date": "2026-11-10"})
+st, d = call("GET", "/api/furqon/results")
+check("results: takror yozilmadi", st == 200 and len(d["results"]) == 1 and d["results"][0]["band"] == 7.0, (st, d))
+check("results: noto'g'ri skill 400", call("POST", "/api/furqon/results", {"skill": "x", "score": 1})[0] == 400)
+check("results: band>9 400", call("POST", "/api/furqon/results", {"skill": "Reading", "score": 1, "band": 12})[0] == 400)
+st, d = call("GET", "/api/furqon/vocab")
+cats = d.get("cats", {})
+cid = next(iter(cats)) if cats else None
+check("vocab ro'yxati", st == 200 and cid is not None, (st, d))
+wid = next(iter(cats[cid]["words"]))
+st, d = call("PATCH", "/api/furqon/vocab", {"cid": cid, "wid": wid, "tr": "yangi tarjima"})
+check("vocab PATCH", st == 200, (st, d))
+check("vocab PATCH tasdiqlandi", "yangi tarjima" in json.dumps(call("GET", "/api/furqon/vocab")[1], ensure_ascii=False))
+check("vocab PATCH yo'q kategoriya 404", call("PATCH", "/api/furqon/vocab", {"cid": "yoq", "tr": "x"})[0] == 404)
+st, d = call("DELETE", f"/api/furqon/vocab?cid={cid}&wid={wid}")
+check("vocab DELETE so'z", st == 200, (st, d))
+st, d = call("GET", "/api/furqon/export")
+check("export to'liq", st == 200 and "skills" in d["data"] and "results_log" in d["data"], (st, list(d)))
+check("boshqa foydalanuvchi: 403 (PATCH/DELETE ham)", call("DELETE", "/api/furqon/vocab?cid=x", user=999)[0] == 403
+      and call("PATCH", "/api/furqon/vocab", {"cid": "x"}, user=999)[0] == 403)
+check("PATCH ko'prik bo'lmagan yo'lda 404", call("PATCH", "/api/vocab", {}, sign=False)[0] == 404)
 os.environ["FURQON_BRIDGE_KEY"] = ""
 check("kalit yo'q: ko'prik o'chiq (404)", call("GET", "/api/furqon/ping")[0] == 404)
 httpd.shutdown()
