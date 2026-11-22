@@ -14,8 +14,6 @@ final class NotificationHelper {
     static final String CH_ALARM = "alarms";
     static final String CH_INFO = "info";
     static final String CH_CONTROL = "control";
-    static final String CH_WAKE = "wake";
-    static final String CH_WAKE_CALL = "wake_call";
     static final int ID_CONTROL = 7001;
 
     private NotificationHelper() {}
@@ -34,14 +32,6 @@ final class NotificationHelper {
         NotificationChannel ctl = new NotificationChannel(CH_CONTROL, "Masofaviy boshqaruv", NotificationManager.IMPORTANCE_LOW);
         ctl.setDescription("Boshqaruv yoqilgan paytda doim ko'rinib turadi");
         nm.createNotificationChannel(ctl);
-        NotificationChannel wake = new NotificationChannel(CH_WAKE, "Hey Furqon tinglash", NotificationManager.IMPORTANCE_LOW);
-        wake.setDescription("«Hey Furqon» yoqiq paytda doim ko'rinib turadi. Bu yerdan o'chirish mumkin");
-        nm.createNotificationChannel(wake);
-        NotificationChannel wakeCall = new NotificationChannel(CH_WAKE_CALL, "Hey Furqon chaqiruvi", NotificationManager.IMPORTANCE_HIGH);
-        wakeCall.setDescription("«Hey Furqon» deganingizda ekranni yoqadi");
-        wakeCall.setSound(null, null);
-        wakeCall.enableVibration(false);
-        nm.createNotificationChannel(wakeCall);
         nm.createNotificationChannel(rem);
         nm.createNotificationChannel(alarm);
         nm.createNotificationChannel(info);

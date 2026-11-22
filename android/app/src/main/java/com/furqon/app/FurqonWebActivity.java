@@ -26,6 +26,7 @@ public class FurqonWebActivity extends Activity {
     private static final int REQ_MIC = 71;
     private WebView web;
     private PermissionRequest pendingPerm;
+    private String[] pendingRes;
     private String host = "";
 
     @Override
@@ -69,14 +70,25 @@ public class FurqonWebActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(final PermissionRequest req) {
                 runOnUiThread(new Runnable() { @Override public void run() {
-                    boolean audio = false;
-                    for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) audio = true;
-                    if (!audio || !host.equalsIgnoreCase(Uri.parse(req.getOrigin().toString()).getHost())) { req.deny(); return; }
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    if (!host.equalsIgnoreCase(Uri.parse(req.getOrigin().toString()).getHost())) { req.deny(); return; }
+                    java.util.ArrayList<String> web = new java.util.ArrayList<String>();
+                    java.util.ArrayList<String> need = new java.util.ArrayList<String>();
+                    for (String r : req.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                            web.add(r);
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+                        } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                            web.add(r);
+                            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA);
+                        }
+                    }
+                    if (web.isEmpty()) { req.deny(); return; }
+                    pendingRes = web.toArray(new String[0]);
+                    if (need.isEmpty()) {
+                        req.grant(pendingRes);
                     } else {
                         pendingPerm = req;
-                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                        requestPermissions(need.toArray(new String[0]), REQ_MIC);
                     }
                 }});
             }
@@ -107,9 +119,9 @@ public class FurqonWebActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (code == REQ_MIC && pendingPerm != null) {
-            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED)
-                pendingPerm.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-            else pendingPerm.deny();
+            boolean all = res.length > 0;
+            for (int r : res) if (r != PackageManager.PERMISSION_GRANTED) all = false;
+            if (all) pendingPerm.grant(pendingRes); else pendingPerm.deny();
             pendingPerm = null;
         }
     }
@@ -129,7 +141,7 @@ public class FurqonWebActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void openSettings() {
             runOnUiThread(new Runnable() { @Override public void run() {
-                Intent i = new Intent(FurqonWebActivity.this, MainActivity.class);
+                Intent i = new Intent(FurqonWebActivity.this, SettingsActivity.class);
                 startActivity(i);
             }});
         }

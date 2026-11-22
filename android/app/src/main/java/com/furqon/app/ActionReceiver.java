@@ -12,7 +12,6 @@ public class ActionReceiver extends BroadcastReceiver {
     static final String ACTION_DONE = "com.furqon.app.DONE";
     static final String ACTION_SNOOZE = "com.furqon.app.SNOOZE";
     static final String ACTION_STOP_CONTROL = "com.furqon.app.STOP_CONTROL";
-    static final String ACTION_STOP_WAKE = "com.furqon.app.STOP_WAKE";
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
@@ -23,12 +22,6 @@ public class ActionReceiver extends BroadcastReceiver {
             NotificationHelper.clearControl(c);
             AppLog.add(c, "Masofaviy boshqaruv bildirishnomadan o'chirildi");
             Sync.runAsync(c, "control-off");      // serverga darhol xabar beradi
-            return;
-        }
-        if (ACTION_STOP_WAKE.equals(act)) {
-            Prefs.of(c).setWakeEnabled(false);
-            WakeService.stop(c);
-            AppLog.add(c, "«Hey Furqon» bildirishnomadan o'chirildi");
             return;
         }
         final ScheduleItem it = new ScheduleItem();

@@ -10,6 +10,7 @@ from functools import wraps
 
 from flask import Blueprint, current_app, g, jsonify, request
 
+from . import live as live_mod
 from .ai import stt as stt_mod
 
 MAX_TEXT = 4000
@@ -107,6 +108,35 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
             code = 503 if e.kind == "no_stt" else 400 if e.kind == "bad_audio" else 502
             return jsonify({"ok": False, "error": e.kind}), code
         return jsonify({"ok": True, "text": text, "model": model})
+
+    @bp.post("/live/token")
+    @auth
+    def live_token():
+        """Jonli ovoz sessiyasi: bir martalik token + tayyor setup xabari. Asosiy kalit mijozga chiqmaydi."""
+        b = bot()
+        if b is None or b.router is None or b.owner_id is None:
+            return jsonify({"ok": False, "error": "not_ready"}), 503
+        key = live_mod.gemini_key(b.router)
+        if not key:
+            return jsonify({"ok": False, "error": "no_gemini"}), 503
+        model = (b.db.get_setting("live_model") or live_mod.DEFAULT_MODEL).strip()
+        try:
+            token = live_mod.mint_token(key)
+        except Exception as e:  # noqa: BLE001
+            return jsonify({"ok": False, "error": str(e)[:40] or "token_failed"}), 502
+        notify_store.touch_device(g.device["id"])
+        return jsonify({"ok": True, "token": token, "url": live_mod.WS_URL, "model": model,
+                        "setup": live_mod.setup_message(model, live_mod.build_instruction(b))})
+
+    @bp.post("/live/tool")
+    @auth
+    def live_tool():
+        b = bot()
+        d = request.get_json(silent=True)
+        if b is None or not isinstance(d, dict) or not isinstance(d.get("name"), str):
+            return jsonify({"ok": False, "error": "bad_request"}), 400
+        notify_store.touch_device(g.device["id"])
+        return jsonify({"ok": True, **live_mod.run_tool(b, d["name"], d.get("args"))})
 
     @bp.get("/ai")
     @auth

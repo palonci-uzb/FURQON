@@ -247,6 +247,63 @@ def web_app_page_and_ai_endpoints():
 
 
 @test
+def live_token_and_tools_never_leak_key():
+    from furqon import live as live_mod
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    c = app.test_client()
+    assert c.post("/api/v1/live/token").status_code == 401 and c.post("/api/v1/live/tool", json={}).status_code == 401
+    _, tok = store.register_device("Veb", "web", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    assert c.post("/api/v1/live/token", headers=H).status_code == 503          # Gemini kaliti yo'q
+    bot.router = SimpleNamespace(providers=[SimpleNamespace(name="gemini", has_key=True, key="SECRET-GEMINI-KEY")])
+    seen = {}
+
+    class R:
+        status_code = 200
+        def json(self): return {"name": "auth_tokens/EPH123"}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.update(url=url, body=json, headers=headers)
+        return R()
+    orig = live_mod.requests.post
+    live_mod.requests.post = fake_post
+    try:
+        r = c.post("/api/v1/live/token", headers=H)
+    finally:
+        live_mod.requests.post = orig
+    j = r.get_json()
+    assert r.status_code == 200 and j["token"] == "auth_tokens/EPH123" and j["url"].startswith("wss://")
+    assert "SECRET-GEMINI-KEY" not in r.get_data(as_text=True)                 # asosiy kalit mijozga chiqmaydi
+    assert seen["headers"]["x-goog-api-key"] == "SECRET-GEMINI-KEY" and seen["body"]["uses"] == 1
+    st = j["setup"]["setup"]
+    assert st["model"].startswith("models/") and st["generationConfig"]["responseModalities"] == ["AUDIO"]
+    assert {d["name"] for d in st["tools"][0]["functionDeclarations"]} >= {"add_task", "get_tasks", "discipline_report"}
+    # vositalar: ilovalar moduli yo'q / noma'lum / buzuq parametr xavfsiz
+    assert c.post("/api/v1/live/tool", headers=H, json={"name": "get_tasks"}).get_json()["ok"]
+    assert c.post("/api/v1/live/tool", headers=H, json={"name": 5}).status_code == 400
+    calls = []
+    bot.connectors = SimpleNamespace(
+        tasks_text=lambda d=None: "ok-tasks", complete_task=lambda i: f"done {i}",
+        add_task=lambda t, d, tm, du: calls.append((t, d, tm, du)) or "added",
+        mirror=SimpleNamespace(discipline_report=lambda n: f"rep{n}", results_text=lambda: "res",
+                               add_result=lambda sk, sc, b, n: f"{sk}{sc}{b}"), aios_text=lambda: "gu")
+    run = lambda n, a: live_mod.run_tool(bot, n, a)
+    assert run("get_tasks", {"date": "2026-11-22"}) == {"result": "ok-tasks"}
+    assert run("add_task", {"title": "Mashq", "date": "bad", "start_time": "07:30", "duration_min": 30})["result"] == "added"
+    assert calls == [("Mashq", None, "07:30", 30)]
+    assert run("add_task", {"title": " "})["error"] and run("complete_task", {"task_id": "x"})["error"]
+    assert run("record_ielts_result", {"skill": "listening", "score": 31, "band": 7})["result"].startswith("Listening31")
+    assert run("hack", {})["error"] == "noma'lum vosita"
+    html = open(__import__("pathlib").Path(__file__).resolve().parent.parent / "furqon/web/app.html", encoding="utf-8").read()
+    assert "access_token=" in html and "SECRET" not in html and "x-goog-api-key" not in html and "GEMINI_API_KEY" not in html
+
+
+@test
 def android_webview_host_and_logo():
     import pathlib
     root = pathlib.Path(__file__).resolve().parent.parent

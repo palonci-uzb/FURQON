@@ -155,6 +155,12 @@ body.has3d #orb svg{display:none}
 @keyframes wv{50%{height:14px}}
 .wave i:nth-child(3n){animation-delay:.2s}.wave i:nth-child(3n+1){animation-delay:.5s}
 .mic,.send{width:46px;height:46px;border-radius:50%;flex:0 0 46px;display:flex;align-items:center;justify-content:center;transition:transform .2s,box-shadow .3s}
+#live{display:none;align-items:center;gap:10px;margin:0 auto 8px;padding:8px 12px;border-radius:16px;position:relative;max-width:560px;color:#e8eefc;font-size:12px;letter-spacing:.14em}
+#live.on{display:flex}.lvdot{width:9px;height:9px;border-radius:50%;background:#46e6a0;box-shadow:0 0 10px #46e6a0}
+#live.s-speaking .lvdot{background:#ff5a3c;box-shadow:0 0 10px #ff5a3c}#live.s-thinking .lvdot{background:#f3bb4e;box-shadow:0 0 10px #f3bb4e}
+#lvst{flex:1;font-weight:600}.lvb{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#e8eefc;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+.lvb .ic{width:17px;height:17px}.lvb.on{background:#f3bb4e;color:#1a1200}.lvb.end{background:#c0392b;border-color:#c0392b}
+#lvprev{display:none;position:absolute;right:8px;bottom:52px;width:150px;border-radius:10px;overflow:hidden;border:1px solid rgba(243,187,78,.5)}#lvprev video{width:100%;display:block}
 .mic{background:radial-gradient(circle,#f6c964,#c98a1f);color:#1a1200;box-shadow:0 0 22px rgba(243,187,78,.45)}
 .mic.rec{background:radial-gradient(circle,#ff8c8c,#d03a3a);color:#fff;animation:pulse 1.1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 12px rgba(255,90,90,.0),0 0 30px rgba(255,90,90,.7)}}
@@ -349,6 +355,11 @@ body.has3d #orb svg{display:none}
       <div id="chat"></div>
     </div>
 
+    <div id="live" class="glass"><span class="lvdot"></span><b id="lvst"></b>
+      <button id="lvcam" class="lvb" aria-label="Kamera"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+      <button id="lvscr" class="lvb" aria-label="Ekran"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+      <button id="lvend" class="lvb end" aria-label="Tugatish"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div id="lvprev"><video id="lvvid" muted playsinline></video></div></div>
     <div class="composer glass idle" id="comp">
       <textarea id="inp" rows="1" placeholder="Xabar yozing yoki ovozli suhbatni boshlang…" maxlength="4000"></textarea>
       <div class="wave" id="wave"></div>
@@ -508,7 +519,7 @@ function micToggle(){
     recTimer=setTimeout(function(){if(rec)rec.stop()},60000);
   }).catch(function(){toast("Mikrofonga ruxsat berilmadi")});
 }
-$("#mic").onclick=micToggle;$("#chipMic").onclick=micToggle;
+
 
 /* ---- o'ng panel / holat ---- */
 function clock(){var d=new Date();var hm=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);$("#clk").textContent=hm;$("#mclk").textContent=hm;
@@ -694,6 +705,134 @@ function openMobileMenu(){
     x.globalCompositeOperation="source-over"}
   document.body.classList.add("has3d");requestAnimationFrame(draw);
 })();
+
+/* ---- Gemini Live: jonli ovoz + kamera/ekran ---- */
+var LV={ws:null,ac:null,stream:null,proc:null,src:null,playT:0,play:[],vstream:null,vt:null,state:"off",tin:"",tout:"",handle:null,setup:null,tries:0,url:"",tok:"",closing:false,pend:0};
+function lvState(s,txt){LV.state=s;var b=$("#live");b.className=(s==="off"?"":"on ")+"s-"+s;$("#lvst").textContent=txt||"";
+  $("#orb").classList[s==="listening"||s==="speaking"?"add":"remove"]("rec");$("#mic").classList[s==="off"?"remove":"add"]("rec")}
+function lvSend(o){if(LV.ws&&LV.ws.readyState===1)LV.ws.send(JSON.stringify(o))}
+function b64(buf){var b=new Uint8Array(buf),s="",i,n=b.length;for(i=0;i<n;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
+function unb64(s){var r=atob(s),n=r.length,u=new Uint8Array(n),i;for(i=0;i<n;i++)u[i]=r.charCodeAt(i);return u.buffer}
+function lvStopPlay(){LV.play.forEach(function(s){try{s.stop()}catch(e){}});LV.play=[];LV.playT=0}
+function lvPlay(buf){
+  var i16=new Int16Array(buf),n=i16.length,f=new Float32Array(n),i;
+  for(i=0;i<n;i++)f[i]=i16[i]/32768;
+  var ab=LV.ac.createBuffer(1,n,24000);ab.getChannelData(0).set(f);
+  var s=LV.ac.createBufferSource();s.buffer=ab;s.connect(LV.ac.destination);
+  var t=Math.max(LV.ac.currentTime+0.03,LV.playT);s.start(t);LV.playT=t+ab.duration;LV.play.push(s);
+  s.onended=function(){var k=LV.play.indexOf(s);if(k>=0)LV.play.splice(k,1);if(!LV.play.length&&LV.state==="speaking"&&!LV.pend)lvState("listening","TINGLAYAPMAN")};
+  if(LV.state!=="speaking")lvState("speaking","GAPIRYAPMAN");
+}
+function lvFlush(){
+  var a=LV.tin.trim(),b=LV.tout.trim();LV.tin="";LV.tout="";
+  if(a)push({me:true,t:a,at:Date.now()});if(b)push({t:b,at:Date.now()});
+}
+function lvMsg(m){
+  if(m.setupComplete){LV.tries=0;lvState("listening","TINGLAYAPMAN");return}
+  if(m.sessionResumptionUpdate&&m.sessionResumptionUpdate.newHandle)LV.handle=m.sessionResumptionUpdate.newHandle;
+  if(m.goAway){LV.reco=true}
+  var sc=m.serverContent;
+  if(sc){
+    if(sc.interrupted){lvStopPlay();lvState("listening","TINGLAYAPMAN")}
+    if(sc.inputTranscription&&sc.inputTranscription.text)LV.tin+=sc.inputTranscription.text;
+    if(sc.outputTranscription&&sc.outputTranscription.text)LV.tout+=sc.outputTranscription.text;
+    var ps=sc.modelTurn&&sc.modelTurn.parts;
+    if(ps)ps.forEach(function(p){if(p.inlineData&&p.inlineData.data)lvPlay(unb64(p.inlineData.data))});
+    if(sc.turnComplete)lvFlush();
+  }
+  if(m.toolCall&&m.toolCall.functionCalls){
+    LV.pend+=m.toolCall.functionCalls.length;lvState("thinking","BAJARYAPMAN…");
+    m.toolCall.functionCalls.forEach(function(fc){
+      api("/live/tool",{body:{name:fc.name,args:fc.args||{}}}).then(function(j){return j.error?{error:j.error}:{result:j.result}})
+      .catch(function(){return{error:"server javob bermadi"}})
+      .then(function(r){LV.pend--;lvSend({toolResponse:{functionResponses:[{id:fc.id,name:fc.name,response:r}]}});
+        if(!LV.pend&&!LV.play.length)lvState("listening","TINGLAYAPMAN")});
+    });
+  }
+}
+function lvOpen(j){
+  return new Promise(function(res,rej){
+    var ws=new WebSocket(j.url+"?access_token="+encodeURIComponent(j.token));LV.ws=ws;var opened=false;
+    ws.onopen=function(){opened=true;var s=JSON.parse(JSON.stringify(j.setup));
+      if(LV.handle)s.setup.sessionResumption={handle:LV.handle};lvSend(s);res()};
+    ws.onmessage=function(e){
+      if(typeof e.data==="string"){try{lvMsg(JSON.parse(e.data))}catch(x){}return}
+      var fr=new FileReader();fr.onload=function(){try{lvMsg(JSON.parse(fr.result))}catch(x){}};fr.readAsText(e.data);
+    };
+    ws.onerror=function(){if(!opened)rej(new Error("ws"))};
+    ws.onclose=function(){if(LV.ws!==ws||LV.state==="off")return;LV.ws=null;
+      if(LV.tries<3){LV.tries++;lvState("thinking","QAYTA ULANYAPMAN…");lvConnect().catch(function(){lvStop("Aloqa uzildi")})}
+      else lvStop("Aloqa uzildi")};
+  });
+}
+function lvConnect(){
+  return api("/live/token",{body:{}}).then(function(j){
+    if(!j.ok)throw new Error(j.error||"token");LV.setup=j;return lvOpen(j)});
+}
+function lvMic(){
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!LV.ac){LV.ac=new AC()}
+  if(LV.ac.state==="suspended")LV.ac.resume();
+  LV.src=LV.ac.createMediaStreamSource(LV.stream);
+  LV.proc=LV.ac.createScriptProcessor(2048,1,1);var ratio=LV.ac.sampleRate/16000,acc=[];
+  LV.proc.onaudioprocess=function(e){
+    if(LV.state==="off"||!LV.ws||LV.ws.readyState!==1)return;
+    var inp=e.inputBuffer.getChannelData(0),n=Math.floor(inp.length/ratio),o=new Int16Array(n),i,j,s,c,k;
+    for(i=0;i<n;i++){s=0;c=0;for(j=Math.floor(i*ratio);j<Math.floor((i+1)*ratio)&&j<inp.length;j++){s+=inp[j];c++}
+      k=Math.max(-1,Math.min(1,c?s/c:0));o[i]=k<0?k*32768:k*32767}
+    lvSend({realtimeInput:{audio:{data:b64(o.buffer),mimeType:"audio/pcm;rate=16000"}}});
+  };
+  LV.src.connect(LV.proc);LV.proc.connect(LV.ac.destination);
+}
+function lvStart(){
+  if(LV.state!=="off")return lvStop();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){toast("Bu brauzerda jonli ovoz yo'q");return micToggle()}
+  lvState("thinking","ULANYAPMAN…");LV.handle=null;LV.tries=0;LV.pend=0;
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
+  .then(function(st){LV.stream=st;return lvConnect()})
+  .then(lvMic)
+  .catch(function(e){
+    var m=String(e&&e.message||e);lvStop();
+    if(m==="no_gemini"||m==="not_ready"||m.indexOf("token")===0){toast("Jonli rejim ishlamadi ("+m+"). Oddiy ovozga o'tdim");micToggle()}
+    else toast(/Permission|NotAllowed/i.test(m)?"Mikrofonga ruxsat bering":"Ulanib bo'lmadi: "+m);
+  });
+}
+function lvStop(msg){
+  LV.closing=true;lvVideo(null);var ws=LV.ws;LV.ws=null;LV.state="off";
+  try{if(ws)ws.close()}catch(e){}
+  try{if(LV.proc){LV.proc.disconnect();LV.proc.onaudioprocess=null}if(LV.src)LV.src.disconnect()}catch(e){}
+  if(LV.stream){LV.stream.getTracks().forEach(function(t){t.stop()});LV.stream=null}
+  lvStopPlay();try{if(LV.ac)LV.ac.close()}catch(e){}LV.ac=null;LV.proc=null;LV.src=null;
+  lvFlush();lvState("off","");LV.closing=false;if(msg)toast(msg);
+}
+/* kamera / ekran: ~1 kadr/soniya, JPEG */
+function lvVideo(kind){
+  if(LV.vt){clearInterval(LV.vt);LV.vt=null}
+  if(LV.vstream){LV.vstream.getTracks().forEach(function(t){t.stop()});LV.vstream=null}
+  var v=$("#lvvid");v.srcObject=null;$("#lvprev").style.display="none";
+  $("#lvcam").classList.remove("on");$("#lvscr").classList.remove("on");
+  if(!kind||LV.state==="off")return Promise.resolve();
+  var p=kind==="cam"?navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:1024}}})
+                    :navigator.mediaDevices.getDisplayMedia({video:true});
+  return p.then(function(st){
+    LV.vstream=st;v.srcObject=st;v.play();$("#lvprev").style.display="block";
+    $("#lv"+(kind==="cam"?"cam":"scr")).classList.add("on");
+    st.getVideoTracks()[0].onended=function(){lvVideo(null)};
+    var cv=document.createElement("canvas"),cx=cv.getContext("2d");
+    LV.vt=setInterval(function(){
+      if(!v.videoWidth||!LV.ws||LV.ws.readyState!==1)return;
+      var sc=Math.min(1,1024/Math.max(v.videoWidth,v.videoHeight));cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
+      cx.drawImage(v,0,0,cv.width,cv.height);
+      var d=cv.toDataURL("image/jpeg",0.6).split(",")[1];
+      lvSend({realtimeInput:{video:{data:d,mimeType:"image/jpeg"}}});
+    },1000);
+  }).catch(function(e){toast(kind==="cam"?"Kameraga ruxsat berilmadi":"Ekran ulashilmadi")});
+}
+$("#lvcam").onclick=function(){lvVideo(LV.vstream&&$("#lvcam").classList.contains("on")?null:"cam")};
+$("#lvscr").onclick=function(){lvVideo(LV.vstream&&$("#lvscr").classList.contains("on")?null:"scr")};
+if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia))$("#lvscr").style.display="none";
+$("#lvend").onclick=function(){lvStop()};
+$("#mic").onclick=lvStart;$("#chipMic").onclick=lvStart;
 
 /* ---- ishga tushirish ---- */
 function boot(){renderAll();loadAi();clearInterval(boot.t);boot.t=setInterval(loadAi,30000)}

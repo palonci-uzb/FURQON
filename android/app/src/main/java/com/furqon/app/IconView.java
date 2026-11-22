@@ -104,6 +104,47 @@ final class IconView extends View {
                 path.cubicTo(w * 0.22f, w * 0.1f, w * 0.3f, w * 0.66f, w * 0.12f, w * 0.78f);
                 c.drawPath(path, p);
                 r.set(w * 0.38f, w * 0.82f, w * 0.62f, w * 1.0f); c.drawArc(r, 0, 180, false, p); break;
+            case "phone":
+                path.moveTo(w * 0.2f, w * 0.05f); path.lineTo(w * 0.38f, w * 0.05f); path.lineTo(w * 0.46f, w * 0.3f);
+                path.lineTo(w * 0.33f, w * 0.4f); path.cubicTo(w * 0.42f, w * 0.6f, w * 0.55f, w * 0.72f, w * 0.7f, w * 0.78f);
+                path.lineTo(w * 0.8f, w * 0.65f); path.lineTo(w * 0.98f, w * 0.75f); path.lineTo(w * 0.98f, w * 0.9f);
+                path.cubicTo(w * 0.5f, w * 1.0f, w * 0.0f, w * 0.5f, w * 0.2f, w * 0.05f);
+                c.drawPath(path, p); break;
+            case "star":
+                for (int i = 0; i < 10; i++) {
+                    double a2 = Math.PI / 5 * i - Math.PI / 2;
+                    float rr = (i % 2 == 0 ? 0.5f : 0.22f) * w;
+                    float x = w * 0.5f + (float) Math.cos(a2) * rr, y = w * 0.52f + (float) Math.sin(a2) * rr;
+                    if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                }
+                path.close(); c.drawPath(path, p); break;
+            case "user":
+                c.drawCircle(w * 0.5f, w * 0.32f, w * 0.22f, p);
+                r.set(w * 0.08f, w * 0.62f, w * 0.92f, w * 1.3f); c.drawArc(r, 180, 180, false, p); break;
+            case "back":
+                path.moveTo(w * 0.7f, 0); path.lineTo(w * 0.2f, w * 0.5f); path.lineTo(w * 0.7f, w);
+                c.drawPath(path, p); break;
+            case "close":
+                c.drawLine(w * 0.1f, w * 0.1f, w * 0.9f, w * 0.9f, p); c.drawLine(w * 0.9f, w * 0.1f, w * 0.1f, w * 0.9f, p); break;
+            case "plus":
+                c.drawLine(w * 0.5f, w * 0.05f, w * 0.5f, w * 0.95f, p); c.drawLine(w * 0.05f, w * 0.5f, w * 0.95f, w * 0.5f, p); break;
+            case "more":
+                for (int i = 0; i < 3; i++) c.drawCircle(w * 0.5f, w * (0.15f + 0.35f * i), w * 0.06f, p);
+                break;
+            case "shield":
+                path.moveTo(w * 0.5f, 0); path.lineTo(w * 0.92f, w * 0.18f); path.lineTo(w * 0.92f, w * 0.52f);
+                path.cubicTo(w * 0.92f, w * 0.78f, w * 0.7f, w * 0.94f, w * 0.5f, w);
+                path.cubicTo(w * 0.3f, w * 0.94f, w * 0.08f, w * 0.78f, w * 0.08f, w * 0.52f);
+                path.lineTo(w * 0.08f, w * 0.18f); path.close(); c.drawPath(path, p); break;
+            case "globe":
+                c.drawCircle(w * 0.5f, w * 0.5f, w * 0.5f, p); c.drawLine(0, w * 0.5f, w, w * 0.5f, p);
+                r.set(w * 0.2f, 0, w * 0.8f, w); c.drawOval(r, p); break;
+            case "info":
+                c.drawCircle(w * 0.5f, w * 0.5f, w * 0.5f, p); c.drawLine(w * 0.5f, w * 0.45f, w * 0.5f, w * 0.75f, p);
+                c.drawCircle(w * 0.5f, w * 0.28f, w * 0.02f, p); break;
+            case "check":
+                path.moveTo(w * 0.1f, w * 0.55f); path.lineTo(w * 0.4f, w * 0.85f); path.lineTo(w * 0.92f, w * 0.15f);
+                c.drawPath(path, p); break;
             case "ear":
                 r.set(w * 0.15f, 0, w * 0.85f, w); c.drawArc(r, 120, 300, false, p);
                 c.drawCircle(w * 0.5f, w * 0.55f, w * 0.12f, p); break;

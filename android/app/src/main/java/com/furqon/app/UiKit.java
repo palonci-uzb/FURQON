@@ -14,12 +14,12 @@ import android.widget.TextView;
 
 /** Dasturiy UI yordamchilari (XML kerak emas). Qorong'i mavzu. */
 final class UiKit {
-    static final int BG = Color.parseColor("#0B1220");
-    static final int CARD = Color.parseColor("#111A2E");
-    static final int CARD2 = Color.parseColor("#1E293B");
-    static final int TEXT = Color.parseColor("#E5E7EB");
-    static final int MUTED = Color.parseColor("#94A3B8");
-    static final int ACCENT = Color.parseColor("#38BDF8");
+    static final int BG = Color.parseColor("#050B24");
+    static final int CARD = Color.parseColor("#0E1A44");
+    static final int CARD2 = Color.parseColor("#16255E");
+    static final int TEXT = Color.parseColor("#EEF4FF");
+    static final int MUTED = Color.parseColor("#9DB0DA");
+    static final int ACCENT = Color.parseColor("#5CB8FF");
     static final int OK = Color.parseColor("#4ADE80");
     static final int WARN = Color.parseColor("#FBBF24");
     static final int BAD = Color.parseColor("#F87171");
