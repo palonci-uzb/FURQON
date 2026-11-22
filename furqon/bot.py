@@ -293,6 +293,28 @@ class Bot:
         sug = self.memory.suggest(text)
         return ("\n\n" + "\n".join(x.line() for x in sug)) if sug else ""
 
+    def record_live_turn(self, user_text: str, assistant_text: str = "") -> int | None:
+        """Jonli ovozli suhbat navbatini xotiraga yozadi (oddiy chat bilan bir xil quvur:
+        inbox -> xotira/hayot jurnali -> neyronlar -> suhbat tarixi). Jonli suhbat endi yo'qolmaydi."""
+        owner = self.owner_id
+        user_text = (user_text or "").strip()[:4000]
+        if owner is None or not user_text:
+            return None
+        item_id = self.db.add_inbox(owner, int(time.time() * 1000) % 2_000_000_000, kind="text", text=user_text,
+                                    meta={"mem": "short", "src": "live"})
+        try:
+            if self.life and item_id:
+                self.life.autolog(user_text, item_id)
+            if self.mind:
+                self.mind.observe_user(user_text)
+        except Exception:  # noqa: BLE001
+            log.exception("live: xotira yozish")
+        self.db.conv_add(owner, "user", user_text)
+        if (assistant_text or "").strip():
+            self.db.conv_add(owner, "assistant", assistant_text.strip()[:4000])
+        self.db.conv_trim(owner)
+        return item_id
+
     def ai_chat(self, chat_id: int, user_text: str, inbox_id: int | None, logged: str = "") -> None:
         tip = self._suggest_suffix(user_text) + (f"\n\n{logged}" if logged else "")
         if self._ai_unavailable():

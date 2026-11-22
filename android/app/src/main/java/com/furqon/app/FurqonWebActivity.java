@@ -48,6 +48,7 @@ public class FurqonWebActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#050A1C"));
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

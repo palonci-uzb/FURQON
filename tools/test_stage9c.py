@@ -304,6 +304,34 @@ def live_token_and_tools_never_leak_key():
 
 
 @test
+def live_conversation_is_remembered_across_sessions():
+    from furqon import live as live_mod
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    c = app.test_client()
+    assert c.post("/api/v1/live/log", json={"user": "x"}).status_code == 401
+    _, tok = store.register_device("Veb", "web", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    r = c.post("/api/v1/live/log", headers=H, json={"user": "Soat 12:30 da writing qilaman", "assistant": "Yaxshi, esimda."})
+    assert r.get_json() == {"ok": True, "saved": True}
+    assert c.post("/api/v1/live/log", headers=H, json={"user": "  "}).get_json()["saved"] is False
+    rows = db.query("SELECT text, meta FROM inbox ORDER BY id DESC LIMIT 1")
+    assert "writing" in rows[0]["text"] and "live" in rows[0]["meta"]
+    conv = db.conv_recent(bot.owner_id, 5)
+    assert [m["role"] for m in conv][-2:] == ["user", "assistant"]
+    # yangi jonli sessiya: ko'rsatma ichida oldingi gap bor
+    assert "12:30 da writing" in live_mod.build_instruction(bot)
+    # save_note vositasi
+    assert live_mod.run_tool(bot, "save_note", {"text": "Ertaga 9 da dars"})["result"] == "xotiraga yozildi"
+    assert "Ertaga 9 da dars" in live_mod.build_instruction(bot)
+    assert live_mod.run_tool(bot, "save_note", {"text": " "})["error"]
+
+
+@test
 def android_webview_host_and_logo():
     import pathlib
     root = pathlib.Path(__file__).resolve().parent.parent

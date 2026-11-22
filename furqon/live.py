@@ -25,7 +25,7 @@ LIVE_RULES = (
     "\nJONLI OVOZ REJIMI: hozir egang bilan ovozda gaplashyapsan. Qisqa, tabiiy, jonli gapir (1-3 gap), ro'yxat va belgilarni "
     "o'qima. Egang o'zbekcha gapirsa o'zbekcha, inglizcha gapirsa inglizcha javob ber (IELTS mashqi bo'lsa ingliz tilida). "
     "Kamera yoki ekran tasviri kelsa, ko'rganingni aniq tasvirla va savolga javob ber; ko'rmasang, uydirma. "
-    "Vositalar: vazifa qo'shish/bajarish, kun rejasi, Discipline hisoboti, IELTS natijalari, lug'at — FAQAT egasining "
+    "Egasi reja, vaqt yoki fakt aytsa, save_note bilan yoz. Vositalar: vazifa qo'shish/bajarish, kun rejasi, Discipline hisoboti, IELTS natijalari, lug'at — FAQAT egasining "
     "akkaunti. Vositani chaqirsang, natijasini ayt; vosita xato qaytarsa, shuni halol ayt, «bajardim» dema. "
     "O'chirish yoki qaytarib bo'lmaydigan ish bo'lsa, avval ovoz bilan tasdiqlat."
 )
@@ -52,6 +52,8 @@ TOOLS = [{"functionDeclarations": [
     _decl("record_ielts_result", "Real test natijasini Grow Up'ga yozish.",
           {"skill": {"type": "STRING", "description": "Reading|Listening|Writing|Speaking|Full"},
            "score": {"type": "NUMBER"}, "band": {"type": "NUMBER"}}, ["skill", "score"]),
+    _decl("save_note", "Egasi aytgan muhim narsani (reja, vaqt, fakt, va'da) xotiraga yozib qo'yish. "
+                       "Masalan: «12:30 da writing qilaman».", {"text": S}, ["text"]),
     _decl("growup_status", "Grow Up holati: so'zlar soni, takrorlash kerakligi, streak."),
 ]}]
 
@@ -95,7 +97,15 @@ def setup_message(model: str, instruction: str) -> dict:
 
 
 def build_instruction(bot) -> str:
-    return system_prompt(bot.cfg.tz, bot._mem_extra("")) + LIVE_RULES
+    base = system_prompt(bot.cfg.tz, bot._mem_extra("")) + LIVE_RULES
+    try:   # oxirgi suhbat (matn va ovozli): "12:30 da writing" kabi gaplar keyingi sessiyada ham esda qoladi
+        rows = bot.db.conv_recent(bot.owner_id, 16) if bot.owner_id is not None else []
+        if rows:
+            hist = "\n".join(f"{'Ega' if m['role'] == 'user' else 'FURQON'}: {m['content'][:300]}" for m in rows)
+            base += "\n\nOXIRGI SUHBAT (esingda tut, egasi keyin so'rasa shundan javob ber):\n" + hist
+    except Exception:  # noqa: BLE001
+        log.exception("live: tarix")
+    return base
 
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -105,10 +115,15 @@ _TIME = re.compile(r"^\d{1,2}:\d{2}$")
 def run_tool(bot, name: str, args: dict) -> dict:
     """Haqiqiy FURQON funksiyalari. Har doim {"result": ...} yoki {"error": ...} qaytaradi."""
     cc = getattr(bot, "connectors", None)
-    if cc is None:
-        return {"error": "ilovalar moduli yo'q"}
     args = args if isinstance(args, dict) else {}
     try:
+        if name == "save_note":
+            t = str(args.get("text") or "").strip()
+            if not t:
+                return {"error": "matn kerak"}
+            return {"result": "xotiraga yozildi"} if bot.record_live_turn(t) else {"error": "yozilmadi"}
+        if cc is None:
+            return {"error": "ilovalar moduli yo'q"}
         if name == "get_tasks":
             d = str(args.get("date") or "")
             return {"result": cc.tasks_text(d if _DATE.match(d) else None)}

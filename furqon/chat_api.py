@@ -138,6 +138,22 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
         notify_store.touch_device(g.device["id"])
         return jsonify({"ok": True, **live_mod.run_tool(b, d["name"], d.get("args"))})
 
+    @bp.post("/live/log")
+    @auth
+    def live_log():
+        """Jonli suhbat navbati: xotira, kunlik jurnal va neyronlarga yoziladi (zaxira ham shundan oladi)."""
+        b = bot()
+        d = request.get_json(silent=True)
+        if b is None or b.owner_id is None or not isinstance(d, dict):
+            return jsonify({"ok": False, "error": "bad_request"}), 400
+        u, a = str(d.get("user") or ""), str(d.get("assistant") or "")
+        if not u.strip():
+            return jsonify({"ok": True, "saved": False})
+        notify_store.touch_device(g.device["id"])
+        with lock:
+            iid = b.record_live_turn(u, a)
+        return jsonify({"ok": True, "saved": iid is not None})
+
     @bp.get("/ai")
     @auth
     def ai_state():

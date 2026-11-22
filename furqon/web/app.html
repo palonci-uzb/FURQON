@@ -22,6 +22,7 @@ input,textarea{font:inherit;color:inherit}
 .glass{background:linear-gradient(180deg,rgba(24,42,100,.55),rgba(8,16,48,.62));border:1px solid rgba(130,170,255,.38);border-radius:20px;
   -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
   box-shadow:0 10px 40px rgba(0,0,10,.45),0 0 18px rgba(70,120,255,.18),inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 22px rgba(80,130,255,.08)}
+html.perf *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}html.perf .glass{background:rgba(10,18,44,.82)}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.glass{background:rgba(12,20,48,.9)}}
 
 /* ---------- fon ---------- */
@@ -403,7 +404,7 @@ var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelect
 var TOKEN="",busy=false,voiceOut=false,tier="smart",msgs=[];
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
 try{var hm=/[#&]t=([A-Za-z0-9_\-\.]+)/.exec(location.hash||"");if(hm){store("furqon_token",hm[1]);history.replaceState(null,"",location.pathname+location.search)}}catch(e){}
-TOKEN=store("furqon_token")||"";var NATIVE=!!window.FurqonAndroid;voiceOut=store("furqon_voice")==="1";
+TOKEN=store("furqon_token")||"";var NATIVE=!!window.FurqonAndroid;if(NATIVE)document.documentElement.classList.add("perf");voiceOut=store("furqon_voice")==="1";
 try{msgs=JSON.parse(store("furqon_msgs")||"[]")||[]}catch(e){msgs=[]}
 
 /* ---- tarmoq ---- */
@@ -633,7 +634,7 @@ function openMobileMenu(){
 
 /* ---- yulduzlar ---- */
 (function(){
-  var c=$("#stars"),x=c.getContext("2d"),S=[],W=0,H=0,vis=true;
+  var c=$("#stars");if(document.documentElement.classList.contains("perf")){c.style.display="none";return}var x=c.getContext("2d"),S=[],W=0,H=0,vis=true;
   function size(){var d=Math.min(window.devicePixelRatio||1,2);W=window.innerWidth;H=window.innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
     S=[];var n=Math.round(W*H/9000);for(var i=0;i<n;i++)S.push({x:Math.random()*W,y:Math.random()*H*0.75,r:Math.random()*1.3+.2,p:Math.random()*6.3,s:.6+Math.random()*1.6})}
   size();window.addEventListener("resize",size);
@@ -679,7 +680,7 @@ function openMobileMenu(){
 
 /* ---- 3D nurli shar: zarralar, halqalar, kometalar (o'z 3D proyeksiyam) ---- */
 (function(){
-  var c=$("#orbc");if(!c||!c.getContext)return;var x=c.getContext("2d"),P=[],S=1,reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var c=$("#orbc");if(!c||!c.getContext||document.documentElement.classList.contains("perf"))return;var x=c.getContext("2d"),P=[],S=1,reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
   function rnd(a,b){return a+Math.random()*(b-a)}
   var rings=[{r:1.0,tx:1.15,tz:0.3,n:420,c:"255,205,110"},{r:1.12,tx:-0.9,tz:-0.5,n:400,c:"255,190,90"},{r:0.82,tx:0.2,tz:1.1,n:320,c:"110,170,255"},{r:1.3,tx:1.35,tz:-1.0,n:260,c:"150,190,255"}];
   rings.forEach(function(g,k){for(var i=0;i<g.n;i++){var a=i/g.n*6.2832+rnd(-.02,.02),j=rnd(-.025,.025);P.push({a:a,r:g.r+j,tx:g.tx,tz:g.tz,s:rnd(.6,1.6),c:g.c,sp:(k%2?-1:1)*rnd(.15,.3),o:rnd(.35,1)})}});
@@ -726,6 +727,7 @@ function lvPlay(buf){
 function lvFlush(){
   var a=LV.tin.trim(),b=LV.tout.trim();LV.tin="";LV.tout="";
   if(a)push({me:true,t:a,at:Date.now()});if(b)push({t:b,at:Date.now()});
+  if(a)api("/live/log",{body:{user:a,assistant:b}}).catch(function(){});
 }
 function lvMsg(m){
   if(m.setupComplete){LV.tries=0;lvState("listening","TINGLAYAPMAN");return}
@@ -733,7 +735,7 @@ function lvMsg(m){
   if(m.goAway){LV.reco=true}
   var sc=m.serverContent;
   if(sc){
-    if(sc.interrupted){lvStopPlay();lvState("listening","TINGLAYAPMAN")}
+    if(sc.interrupted){lvStopPlay();lvFlush();lvState("listening","TINGLAYAPMAN")}
     if(sc.inputTranscription&&sc.inputTranscription.text)LV.tin+=sc.inputTranscription.text;
     if(sc.outputTranscription&&sc.outputTranscription.text)LV.tout+=sc.outputTranscription.text;
     var ps=sc.modelTurn&&sc.modelTurn.parts;
