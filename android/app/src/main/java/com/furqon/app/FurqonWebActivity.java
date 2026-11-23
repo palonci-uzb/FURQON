@@ -146,6 +146,23 @@ public class FurqonWebActivity extends Activity {
                 startActivity(i);
             }});
         }
+        /** Ishonch oynasini ochadi. "ok" | "a11y" (Maxsus imkoniyatlar yoqilmagan) | "err". */
+        @JavascriptInterface public String trustOpen(final int minutes) {
+            if (minutes != 5 && minutes != 10 && minutes != 60) return "err";
+            if (!FurqonAccessibilityService.connected) {
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (RuntimeException ignored) { }
+                }});
+                return "a11y";
+            }
+            new Thread(new Runnable() { @Override public void run() { TrustService.open(getApplicationContext(), minutes); } }, "furqon-trust-open").start();
+            return "ok";
+        }
+        @JavascriptInterface public void trustClose() { TrustService.close(getApplicationContext()); }
+        @JavascriptInterface public int trustLeft() {
+            long l = Prefs.of(getApplicationContext()).trustUntil() - System.currentTimeMillis();
+            return l > 0 ? (int) (l / 1000) : 0;
+        }
         @JavascriptInterface public void reload() {
             runOnUiThread(new Runnable() { @Override public void run() { recreate(); }});
         }

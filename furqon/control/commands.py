@@ -107,6 +107,13 @@ def handle(bot, chat_id: int, cmd: str, arg: str) -> bool:
 def try_intent(bot, chat_id: int, text: str) -> bool:
     """Oddiy gapdan buyruq. Boshqaruv yoqilmagan bo'lsa False qaytaradi (xabar AI'ga ketadi). Doim tasdiq so'raydi."""
     cc = getattr(bot, "control", None)
+    if cc is not None:
+        from . import agent
+        if agent.wants_phone(text) and agent.trusted_devices(cc) and not text.startswith("/"):
+            m = __import__("re").search(r"\b(birinchi|ikkinchi|uchinchi|asosiy|eski|yangi)\s+(?:telefon|planshet)", text, __import__("re").I)
+            hint = {"birinchi": "1", "ikkinchi": "2", "uchinchi": "3"}.get(m.group(1).lower(), m.group(1).lower()) if m else ""
+            bot.reply(chat_id, agent.run_goal(bot, text, hint))
+            return True
     if cc is None or not cc.enabled():
         return False
     it = parse_intent(text)

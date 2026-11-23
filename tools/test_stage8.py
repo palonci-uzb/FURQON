@@ -724,6 +724,42 @@ def live_phone_tools_roundtrip():
     assert "error" in live.run_tool(B, "phone_do", {"action": "format_disk"})
 
 
+@test
+def phone_agent_goal_loop():
+    import threading
+    import time as _t
+    from furqon.control import agent
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    assert "ochiq emas" in agent.run_goal(type("B", (), {"control": cc})(), "YouTube ochib podcast qo'y")
+    cc.set_trust(did, 5)
+    script = iter(['{"action":"open_app","app":"YouTube"}', '{"action":"ui_click","index":2}', '{"action":"done","say":"Podcast qo\'yildi"}'])
+
+    class R:
+        def chat(self, msgs, tier, max_tokens=0, temperature=0):
+            return type("X", (), {"text": next(script)})()
+
+    class B:
+        control = cc
+        router = R()
+    stop = []
+    log = []
+
+    def phone():
+        while not stop:
+            for it in cc.fetch_for_device(did):
+                log.append(it["action"])
+                cc.report(did, it["id"], "done", "[0] tugma: Qidirish\n[2] tugma: AI podcast" if it["action"] == "ui_snapshot" else "ok")
+            _t.sleep(0.1)
+    th = threading.Thread(target=phone)
+    th.start()
+    out = agent.run_goal(B, "telefonimda YouTube'dan AI podcast qo'y")
+    stop.append(1)
+    th.join()
+    assert "Podcast" in out, out
+    assert log.count("ui_snapshot") >= 3 and "open_app" in log and "ui_click" in log, log
+
+
 if __name__ == "__main__":
     print()
     print(f"Natija: {len(PASSED)} ta o'tdi, {len(FAILED)} ta yiqildi")

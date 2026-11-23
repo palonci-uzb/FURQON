@@ -333,6 +333,7 @@ body.has3d #orb svg{display:none}
       <button class="iconbtn glass" id="menu" aria-label="Menyu"><svg class="ic" viewBox="0 0 24 24" style="stroke-width:2.2;width:26px;height:26px"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <label class="search glass"><svg class="ic" viewBox="0 0 24 24" style="color:#cfe0ff"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <input id="q" placeholder="Furqondan narsa so'rang…" autocomplete="off"><kbd>Ctrl + K</kbd></label>
+      <button class="iconbtn glass" id="trustbtn" style="display:none;width:auto;padding:0 12px;gap:6px" aria-label="Ishonch oynasi"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><b id="trustlbl" style="font-size:13px">AI</b></button>
       <div class="mclock glass"><svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg><div><b id="mclk">--:--</b><small id="mdte"></small></div></div>
     </div>
 
@@ -589,6 +590,16 @@ function openApps(){
         r.lastChild.className="dot "+(a.connected?"ok":"");box.appendChild(r)})});
   });
 }
+function trustLeft(){try{return window.FurqonAndroid&&window.FurqonAndroid.trustLeft?window.FurqonAndroid.trustLeft():0}catch(e){return 0}}
+function trustPaint(){var b=$("#trustbtn");if(!b)return;if(!NATIVE||!window.FurqonAndroid.trustLeft){b.style.display="none";return}
+  b.style.display="flex";var l=trustLeft();$("#trustlbl").textContent=l>0?(Math.floor(l/60)+":"+("0"+(l%60)).slice(-2)):"AI nazorati";b.style.color=l>0?"#ffd36b":""}
+function openTrust(){var box=document.createElement("div"),l=trustLeft();
+  box.innerHTML='<div class="card"><p>Tanlangan muddat davomida FURQON AI shu telefonda <b>barcha ilovalarni</b> ko\'radi, bosadi va yozadi, hech narsa so\'ramaydi. Bildirishnomada qolgan vaqt ko\'rinadi, istalgan payt to\'xtatish mumkin. Parol maydonlari o\'qilmaydi.</p></div><div class="act">'+
+  (l>0?'<button data-m="0">Hozir yopish</button>':'<button data-m="5">5 daqiqa</button><button data-m="10">10 daqiqa</button><button data-m="60">1 soat</button>')+'</div>';
+  openPanel("Ishonch oynasi",box,function(){$$("button[data-m]",box).forEach(function(b){b.onclick=function(){var m=+b.getAttribute("data-m");
+    try{if(m===0){window.FurqonAndroid.trustClose();toast("Yopildi");closePanel();trustPaint();return}
+      var r=window.FurqonAndroid.trustOpen(m);if(r==="a11y"){toast("Maxsus imkoniyatlarda FURQON'ni yoqing, keyin qayta bosing");closePanel();return}
+      toast("Ochilmoqda…");closePanel();setTimeout(trustPaint,2500)}catch(e){toast("Bu faqat Android ilovada ishlaydi")}}})})}
 function openSettings(){
   var box=document.createElement("div");
   box.innerHTML='<div class="card" style="padding:4px 0"><h4>AI modeli</h4><div class="seg mtier"><button data-t="fast">Tez</button><button data-t="smart">Aqlli</button></div>'+
@@ -836,6 +847,7 @@ if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia))$("#lvscr")
 $("#lvend").onclick=function(){lvStop()};
 $("#mic").onclick=lvStart;$("#chipMic").onclick=lvStart;
 
+(function(){var b=$("#trustbtn");if(b)b.onclick=openTrust;setInterval(trustPaint,1000);trustPaint()})();
 /* ---- ishga tushirish ---- */
 function boot(){renderAll();loadAi();clearInterval(boot.t);boot.t=setInterval(loadAi,30000)}
 window.addEventListener("load",function(){

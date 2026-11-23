@@ -30,7 +30,7 @@ LIVE_RULES = (
     "O'chirish yoki qaytarib bo'lmaydigan ish bo'lsa, avval ovoz bilan tasdiqlat. "
     "TELEFONNI BOSHQARISH: egasi boshqa qurilmasida biror ish qilishni so'rasa (masalan «telefonimda YouTube'dan AI haqida podcast qo'y»), "
     "avval list_phones; keyin BIR MARTA «Telefonda YouTube ochib, AI podcast qidiraymi?» deb tasdiqlat va «ha» desa, boshqa so'ramasdan bajar. "
-    "Agar list_phones «ishonch oynasi ochiq» desa — umuman so'rama, darhol bajar. Ekranda ishlash uchun: phone_do(ui_snapshot) bilan ekranni o'qi, "
+    "Agar list_phones «ishonch oynasi ochiq» desa — umuman so'rama, darhol bajar. Murakkab ish bo'lsa (ilova ichida qidirish, video qo'yish) — BITTA phone_task(goal) chaqir, u o'zi bajaradi. Qo'lda qadamlar uchun: phone_do(ui_snapshot) bilan ekranni o'qi, "
     "raqamlangan elementdan tanlab ui_click/ui_type/ui_scroll qil, har qadamdan keyin yana ui_snapshot qil. Ishonch oynasi yopiq bo'lsa ui_* ishlamaydi — "
     "shuni halol ayt va telefonda FURQON > Sozlamalar > Ishonch oynasini yoqishni so'ra. Natijani UYDIRMA: telefon «done» demaguncha «bajardim» dema."
 )
@@ -61,6 +61,9 @@ TOOLS = [{"functionDeclarations": [
                        "Masalan: «12:30 da writing qilaman».", {"text": S}, ["text"]),
     _decl("growup_status", "Grow Up holati: so'zlar soni, takrorlash kerakligi, streak."),
     _decl("list_phones", "Egasining ulangan telefon/planshetlari va har birida ishonch oynasi ochiq-yopiqligi."),
+    _decl("phone_task", "Boshqa qurilmada murakkab ishni o'zi bajaradi (masalan «YouTube'da AI haqida podcast qo'y»). "
+                        "Faqat ishonch oynasi ochiq qurilmada. Natija matnini aytib ber.",
+          {"goal": {"type": "STRING", "description": "maqsad, o'zbekcha to'liq gap"}, "device": {"type": "STRING"}}, ["goal"]),
     _decl("phone_open", "Boshqa qurilmada ilova yoki havola ochish.",
           {"device": {"type": "STRING", "description": "qurilma nomi yoki raqami; bitta bo'lsa bo'sh"},
            "app": {"type": "STRING", "description": "ilova nomi, masalan YouTube"},
@@ -136,6 +139,10 @@ def _phone_tool(bot, name: str, args: dict) -> dict:
             return {"error": "ulangan qurilma yo'q"}
         return {"result": "; ".join(f"{i}) {ctl.label(d)}: {ctl.trust_text(d)}" for i, d in enumerate(devs, 1))}
     hint = str(args.get("device") or "")
+    if name == "phone_task":
+        from .control import agent
+        goal = str(args.get("goal") or "").strip()[:300]
+        return {"result": agent.run_goal(bot, goal, hint)} if goal else {"error": "maqsad kerak"}
     if name == "phone_open":
         if args.get("url"):
             action, params = "open_url", {"url": args.get("url")}
@@ -165,7 +172,7 @@ def run_tool(bot, name: str, args: dict) -> dict:
             if not t:
                 return {"error": "matn kerak"}
             return {"result": "xotiraga yozildi"} if bot.record_live_turn(t) else {"error": "yozilmadi"}
-        if name in ("list_phones", "phone_open", "phone_do"):
+        if name in ("list_phones", "phone_open", "phone_do", "phone_task"):
             return _phone_tool(bot, name, args)
         if cc is None:
             return {"error": "ilovalar moduli yo'q"}
