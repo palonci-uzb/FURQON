@@ -78,6 +78,30 @@ final class NotificationHelper {
         c.getSystemService(NotificationManager.class).notify(ID_CONTROL, n);
     }
 
+    static Notification trustNotification(Context c, long untilMs) {
+        PendingIntent stop = PendingIntent.getService(c, 7003,
+            new Intent(c, TrustService.class).setAction(TrustService.ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(c, CH_CONTROL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("FURQON AI telefoningizda ishlayapti")
+            .setContentText("Ishonch oynasi ochiq: ekranni o'qiydi, bosadi, yozadi. Tugashiga qoldi:")
+            .setWhen(untilMs)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(openApp(c))
+            .addAction(0, "To'xtatish", stop)
+            .build();
+    }
+
+    static void clearTrust(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(TrustService.ID);
+    }
+
     static void clearControl(Context c) {
         c.getSystemService(NotificationManager.class).cancel(ID_CONTROL);
     }

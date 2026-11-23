@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-ACTIONS = ("open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back")
+UI_ACTIONS = ("ui_snapshot", "ui_click", "ui_type", "ui_scroll")     # ekranni o'qish/bosish: FAQAT ishonch oynasida
+ACTIONS = ("open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back") + UI_ACTIONS
+TRUST_ONLY = UI_ACTIONS
 ALWAYS_CONFIRM = ("screenshot",)          # slash buyrug'ida ham tasdiq so'raladi (ekran mazmuni maxfiy)
 LABEL = {
     "open_app": "ilovani ochish", "open_url": "havolani ochish", "open_maps": "xaritada ochish",
     "show_message": "xabar ko'rsatish", "status": "holat so'rash", "screenshot": "ekran rasmi",
-    "home": "bosh ekranga qaytish", "back": "orqaga",
+    "home": "bosh ekranga qaytish", "back": "orqaga", "ui_snapshot": "ekranni o'qish", "ui_click": "ekranda bosish",
+    "ui_type": "matn yozish", "ui_scroll": "aylantirish",
 }
 _APP_RE = re.compile(r"^[\w .'\-]{1,40}$", re.UNICODE)
 
@@ -60,6 +63,23 @@ def validate(action: str, params: dict | None) -> dict:
         if not t:
             raise BadParams("matn bo'sh")
         return {"text": t}
+    if action == "ui_click":
+        idx, txt = p.get("index"), _clip(p.get("text"), 60)
+        if isinstance(idx, bool) or not (idx is None or (isinstance(idx, int) and 0 <= idx < 200)):
+            raise BadParams("index 0-199")
+        if idx is None and not txt:
+            raise BadParams("index yoki matn kerak")
+        return {"index": idx if idx is not None else -1, "text": txt}
+    if action == "ui_type":
+        t = _clip(p.get("text"), 200)
+        if not t:
+            raise BadParams("matn bo'sh")
+        return {"text": t, "submit": bool(p.get("submit"))}
+    if action == "ui_scroll":
+        d = str(p.get("dir") or "down").lower()
+        if d not in ("up", "down"):
+            raise BadParams("dir: up yoki down")
+        return {"dir": d}
     return {}
 
 
@@ -72,4 +92,8 @@ def describe(action: str, params: dict) -> str:
         return f"xaritada ochish: {params.get('query') or str(params.get('lat')) + ', ' + str(params.get('lng'))}"
     if action == "show_message":
         return f"xabar ko'rsatish: «{params.get('text')}»"
+    if action == "ui_click":
+        return f"bosish: {params.get('text') or '#' + str(params.get('index'))}"
+    if action == "ui_type":
+        return f"yozish: «{params.get('text')}»"
     return LABEL.get(action, action)

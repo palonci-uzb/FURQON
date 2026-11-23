@@ -127,7 +127,9 @@ def validate_rejects_dangerous_params():
 
 @test
 def only_whitelisted_actions_exist():
-    assert set(A.ACTIONS) == {"open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back"}
+    assert set(A.ACTIONS) == {"open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back",
+                              "ui_snapshot", "ui_click", "ui_type", "ui_scroll"}
+    assert set(A.TRUST_ONLY) == {"ui_snapshot", "ui_click", "ui_type", "ui_scroll"}
 
 
 # ================= intent =================
@@ -634,6 +636,92 @@ def callback_updates_are_polled():
     s = _S()
     TelegramAPI("123:abc", session=s).get_updates(None, timeout=1)  # type: ignore[arg-type]
     assert "callback_query" in s.calls[-1][1]["json"]["allowed_updates"]
+
+
+# ================= ishonch oynasi =================
+@test
+def trust_window_gates_ui_actions():
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    dev = cc.devices()[0]
+    cid, err = cc.enqueue(dev, "ui_snapshot", {})
+    assert cid is None and "ishonch" in err.lower()
+    cc.set_trust(did, 5)
+    assert cc.trust_active(did)
+    cid, err = cc.enqueue(dev, "ui_click", {"text": "Qidirish"})
+    assert cid and not err
+    assert cc.store.get(cid)["status"] == "queued"
+    cc.set_trust(did, 0)
+    assert not cc.trust_active(did)
+    assert cc.store.get(cid)["status"] in ("cancelled", "expired")
+
+
+@test
+def trust_rejects_bad_minutes_and_params():
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    try:
+        cc.set_trust(did, 7)
+        raise AssertionError("7 daqiqa qabul qilindi")
+    except ValueError:
+        pass
+    cc.set_trust(did, 10)
+    dev = cc.devices()[0]
+    assert cc.enqueue(dev, "ui_click", {})[0] is None
+    assert cc.enqueue(dev, "ui_scroll", {"dir": "left"})[0] is None
+    assert cc.enqueue(dev, "rm_rf", {})[0] is None
+
+
+@test
+def global_off_closes_trust_windows():
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    cc.set_trust(did, 60)
+    cc.set_enabled(False)
+    assert not cc.trust_active(did)
+
+
+@test
+def long_snapshot_result_kept():
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    cc.set_trust(did, 5)
+    cid, _ = cc.enqueue(cc.devices()[0], "ui_snapshot", {})
+    cc.fetch_for_device(did)
+    ok, _ = cc.report(did, cid, "done", "x" * 5000)
+    assert ok and len(cc.store.get(cid)["result"]) == 5000
+
+
+
+@test
+def live_phone_tools_roundtrip():
+    import threading
+    import time as _t
+    from furqon import live
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+
+    class B:
+        control = cc
+    r = live.run_tool(B, "list_phones", {})
+    assert "yopiq" in r["result"]
+    assert "error" in live.run_tool(B, "phone_do", {"action": "ui_snapshot"})
+    cc.set_trust(did, 5)
+    assert "ochiq" in live.run_tool(B, "list_phones", {})["result"] or "qoldi" in live.run_tool(B, "list_phones", {})["result"]
+
+    def phone():
+        for _ in range(40):
+            items = cc.fetch_for_device(did)
+            if items:
+                cc.report(did, items[0]["id"], "done", "[0] Qidirish tugmasi")
+                return
+            _t.sleep(0.2)
+    th = threading.Thread(target=phone)
+    th.start()
+    r = live.run_tool(B, "phone_do", {"action": "ui_snapshot"})
+    th.join()
+    assert r.get("result") == "[0] Qidirish tugmasi", r
+    assert "error" in live.run_tool(B, "phone_do", {"action": "format_disk"})
 
 
 if __name__ == "__main__":

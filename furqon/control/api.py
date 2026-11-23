@@ -1,6 +1,7 @@
 """Telefon ilovasi uchun buyruq API'si (/api/v1/commands). Kirish: qurilma tokeni (Bearer)."""
 from __future__ import annotations
 
+import time
 from functools import wraps
 
 from flask import Blueprint, g, jsonify, request
@@ -27,17 +28,45 @@ def create_blueprint(notify_store, control) -> Blueprint:
     @auth
     def commands():
         notify_store.touch_device(g.device["id"])
-        control.store.expire()
-        # Server kaliti o'chiq bo'lsa telefonga hech narsa berilmaydi (qo'shimcha himoya)
-        items = control.fetch_for_device(g.device["id"]) if control.enabled() and control.store.ctl(g.device["id"])["allowed"] else []
-        return jsonify({"ok": True, "items": items})
+        did = g.device["id"]
+        try:
+            wait = max(0, min(25, int(request.args.get("wait", 0))))
+        except ValueError:
+            wait = 0
+        end = time.time() + wait
+        while True:
+            control.store.expire()
+            # Server kaliti o'chiq bo'lsa telefonga hech narsa berilmaydi (ishonch oynasi bundan mustasno: u egasining o'z qarori)
+            ok = control.trust_active(did) or (control.enabled() and control.store.ctl(did)["allowed"])
+            items = control.fetch_for_device(did) if ok else []
+            if items or time.time() >= end or (wait and not ok):
+                break
+            time.sleep(1.0)
+        return jsonify({"ok": True, "items": items, "trust": control.trust_active(did)})
+
+    @bp.get("/trust")
+    @auth
+    def trust_get():
+        until = control.trust_until(g.device["id"])
+        return jsonify({"ok": True, "active": until > time.time(), "remaining_s": max(0, int(until - time.time()))})
+
+    @bp.post("/trust")
+    @auth
+    def trust_set():
+        d = request.get_json(silent=True)
+        try:
+            minutes = int((d or {}).get("minutes"))
+            until = control.set_trust(g.device["id"], minutes)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "minutes: 0, 5, 10 yoki 60"}), 400
+        return jsonify({"ok": True, "active": until > time.time(), "remaining_s": max(0, int(until - time.time()))})
 
     @bp.post("/commands/<int:cid>/result")
     @auth
     def result(cid: int):
         d = request.get_json(silent=True)
         d = d if isinstance(d, dict) else {}
-        ok, err = control.report(g.device["id"], cid, str(d.get("status", "")), str(d.get("text", ""))[:300])
+        ok, err = control.report(g.device["id"], cid, str(d.get("status", "")), str(d.get("text", ""))[:6000])
         return (jsonify({"ok": True}), 200) if ok else (jsonify({"ok": False, "error": err}), 404 if err == "not_found" else 409)
 
     @bp.post("/commands/<int:cid>/screenshot")

@@ -53,12 +53,13 @@ class ControlStore:
         r = self.db.query("SELECT * FROM device_commands WHERE id=?", (cid,))
         return r[0] if r else None
 
-    def set_status(self, cid: int, status: str, result: str = "", now: datetime | None = None, **extra) -> None:
+    def set_status(self, cid: int, status: str, result: str = "", now: datetime | None = None, maxlen: int = 300,
+                   **extra) -> None:
         now = now or datetime.now(UTC)
         sets, args = ["status=?"], [status]
         if result:
             sets.append("result=?")
-            args.append(result[:300])
+            args.append(result[:maxlen])
         if status in ("done", "failed", "denied", "expired", "cancelled"):
             sets.append("done_ts=?")
             args.append(iso(now))

@@ -27,7 +27,12 @@ LIVE_RULES = (
     "Kamera yoki ekran tasviri kelsa, ko'rganingni aniq tasvirla va savolga javob ber; ko'rmasang, uydirma. "
     "Egasi reja, vaqt yoki fakt aytsa, save_note bilan yoz. Vositalar: vazifa qo'shish/bajarish, kun rejasi, Discipline hisoboti, IELTS natijalari, lug'at — FAQAT egasining "
     "akkaunti. Vositani chaqirsang, natijasini ayt; vosita xato qaytarsa, shuni halol ayt, «bajardim» dema. "
-    "O'chirish yoki qaytarib bo'lmaydigan ish bo'lsa, avval ovoz bilan tasdiqlat."
+    "O'chirish yoki qaytarib bo'lmaydigan ish bo'lsa, avval ovoz bilan tasdiqlat. "
+    "TELEFONNI BOSHQARISH: egasi boshqa qurilmasida biror ish qilishni so'rasa (masalan «telefonimda YouTube'dan AI haqida podcast qo'y»), "
+    "avval list_phones; keyin BIR MARTA «Telefonda YouTube ochib, AI podcast qidiraymi?» deb tasdiqlat va «ha» desa, boshqa so'ramasdan bajar. "
+    "Agar list_phones «ishonch oynasi ochiq» desa — umuman so'rama, darhol bajar. Ekranda ishlash uchun: phone_do(ui_snapshot) bilan ekranni o'qi, "
+    "raqamlangan elementdan tanlab ui_click/ui_type/ui_scroll qil, har qadamdan keyin yana ui_snapshot qil. Ishonch oynasi yopiq bo'lsa ui_* ishlamaydi — "
+    "shuni halol ayt va telefonda FURQON > Sozlamalar > Ishonch oynasini yoqishni so'ra. Natijani UYDIRMA: telefon «done» demaguncha «bajardim» dema."
 )
 
 
@@ -55,6 +60,15 @@ TOOLS = [{"functionDeclarations": [
     _decl("save_note", "Egasi aytgan muhim narsani (reja, vaqt, fakt, va'da) xotiraga yozib qo'yish. "
                        "Masalan: «12:30 da writing qilaman».", {"text": S}, ["text"]),
     _decl("growup_status", "Grow Up holati: so'zlar soni, takrorlash kerakligi, streak."),
+    _decl("list_phones", "Egasining ulangan telefon/planshetlari va har birida ishonch oynasi ochiq-yopiqligi."),
+    _decl("phone_open", "Boshqa qurilmada ilova yoki havola ochish.",
+          {"device": {"type": "STRING", "description": "qurilma nomi yoki raqami; bitta bo'lsa bo'sh"},
+           "app": {"type": "STRING", "description": "ilova nomi, masalan YouTube"},
+           "url": {"type": "STRING", "description": "https havola"}}),
+    _decl("phone_do", "Boshqa qurilmada harakat: ui_snapshot (ekranni o'qish), ui_click (index yoki text), ui_type (text, submit), "
+                      "ui_scroll (dir up|down), home, back, status, screenshot. ui_* faqat ishonch oynasida.",
+          {"device": {"type": "STRING"}, "action": {"type": "STRING"}, "index": {"type": "INTEGER"},
+           "text": {"type": "STRING"}, "dir": {"type": "STRING"}, "submit": {"type": "BOOLEAN"}}, ["action"]),
 ]}]
 
 
@@ -112,6 +126,35 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TIME = re.compile(r"^\d{1,2}:\d{2}$")
 
 
+def _phone_tool(bot, name: str, args: dict) -> dict:
+    ctl = getattr(bot, "control", None)
+    if ctl is None:
+        return {"error": "boshqaruv moduli yo'q"}
+    if name == "list_phones":
+        devs = ctl.devices()
+        if not devs:
+            return {"error": "ulangan qurilma yo'q"}
+        return {"result": "; ".join(f"{i}) {ctl.label(d)}: {ctl.trust_text(d)}" for i, d in enumerate(devs, 1))}
+    hint = str(args.get("device") or "")
+    if name == "phone_open":
+        if args.get("url"):
+            action, params = "open_url", {"url": args.get("url")}
+        elif args.get("app"):
+            action, params = "open_app", {"app": args.get("app")}
+        else:
+            return {"error": "app yoki url kerak"}
+    else:
+        action = str(args.get("action") or "")
+        params = {k: args[k] for k in ("index", "text", "dir", "submit") if k in args}
+    cid, err = ctl.enqueue(hint, action, params, "agent")
+    if cid is None:
+        return {"error": err}
+    st, text = ctl.wait_result(cid, 22.0 if action == "ui_snapshot" else 18.0)
+    if st == "done":
+        return {"result": text or "bajarildi"}
+    return {"error": f"{st}: {text}" if text else st}
+
+
 def run_tool(bot, name: str, args: dict) -> dict:
     """Haqiqiy FURQON funksiyalari. Har doim {"result": ...} yoki {"error": ...} qaytaradi."""
     cc = getattr(bot, "connectors", None)
@@ -122,6 +165,8 @@ def run_tool(bot, name: str, args: dict) -> dict:
             if not t:
                 return {"error": "matn kerak"}
             return {"result": "xotiraga yozildi"} if bot.record_live_turn(t) else {"error": "yozilmadi"}
+        if name in ("list_phones", "phone_open", "phone_do"):
+            return _phone_tool(bot, name, args)
         if cc is None:
             return {"error": "ilovalar moduli yo'q"}
         if name == "get_tasks":

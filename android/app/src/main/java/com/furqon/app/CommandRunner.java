@@ -41,8 +41,9 @@ final class CommandRunner {
     static int run(Context c, String reason) {
         synchronized (LOCK) {
             Prefs p = Prefs.of(c);
-            if (!p.paired() || !p.controlEnabled()) return 0;
-            Api.Result r = Api.get(p, "/api/v1/commands");
+            boolean trust = p.trustActive();
+            if (!p.paired() || (!p.controlEnabled() && !trust)) return 0;
+            Api.Result r = Api.get(p, "/api/v1/commands" + (trust && "trust".equals(reason) ? "?wait=20" : ""));
             if (!r.ok()) {
                 if (r.code != 0) AppLog.add(c, "Buyruqlar olinmadi: HTTP " + r.code);
                 return 0;
@@ -75,7 +76,12 @@ final class CommandRunner {
             AppLog.add(c, "Buyruq #" + id + " muddati o'tgan, bajarilmadi");
             return false;
         }
-        if (!p.controlEnabled()) {
+        boolean ui = ControlLogic.isUi(action);
+        if (ui && !p.trustActive()) {
+            report(p, id, "denied", "Ishonch oynasi yopiq");
+            return false;
+        }
+        if (!p.controlEnabled() && !p.trustActive()) {
             report(p, id, "denied", "Telefondagi boshqaruv o'chiq");
             return false;
         }
@@ -95,6 +101,10 @@ final class CommandRunner {
                 case "home": res = global(AccessibilityService.GLOBAL_ACTION_HOME, "Bosh ekranga qaytdi"); break;
                 case "back": res = global(AccessibilityService.GLOBAL_ACTION_BACK, "Orqaga bosildi"); break;
                 case "screenshot": res = screenshot(c, p, id); break;
+                case "ui_snapshot": res = uiSnapshot(); break;
+                case "ui_click": res = uiResult(FurqonAccessibilityService.click(prm.optInt("index", -1), prm.optString("text", "")), "Bosildi"); break;
+                case "ui_type": res = uiResult(FurqonAccessibilityService.type(prm.optString("text", ""), prm.optBoolean("submit", false)), "Yozildi"); break;
+                case "ui_scroll": res = uiResult(FurqonAccessibilityService.scroll("down".equals(prm.optString("dir", "down"))), "Aylantirildi"); break;
                 default: res = new String[] {"denied", "Qo'llanmaydi"};
             }
         } catch (Exception e) {
@@ -108,7 +118,7 @@ final class CommandRunner {
     private static void report(Prefs p, long id, String status, String text) {
         try {
             Api.post(p, "/api/v1/commands/" + id + "/result",
-                new JSONObject().put("status", status).put("text", ControlLogic.clipText(text, 280)));
+                new JSONObject().put("status", status).put("text", ControlLogic.clipRaw(text, 6000)));
         } catch (Exception ignored) { }
     }
 
@@ -171,6 +181,17 @@ final class CommandRunner {
         if (bad != null) return new String[] {"denied", bad};
         NotificationHelper.showCommand(c, "FURQON", ControlLogic.clipText(text, 200), NotificationHelper.openApp(c), (int) (7500 + (id % 400)));
         return new String[] {"done", "Xabar ko'rsatildi"};
+    }
+
+    private static String[] uiSnapshot() {
+        String t = FurqonAccessibilityService.snapshot();
+        if (t == null) return new String[] {"failed", "Maxsus imkoniyatlar yoqilmagan"};
+        if (t.isEmpty()) return new String[] {"failed", "Ekran o'qilmadi (qulf yoki himoyalangan oyna)"};
+        return new String[] {"done", t};
+    }
+
+    private static String[] uiResult(String err, String ok) {
+        return err.isEmpty() ? new String[] {"done", ok} : new String[] {"failed", err};
     }
 
     // ---------- holat ----------

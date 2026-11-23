@@ -36,6 +36,11 @@ final class Prefs {
     boolean controlEnabled() { return sp.getBoolean("control", false); }
     void setControlEnabled(boolean on) { sp.edit().putBoolean("control", on).apply(); }
 
+    /** Ishonch oynasi: tugash vaqti (ms). Faqat egasi shu telefonda bosganda ochiladi, o'zi tugaydi. */
+    long trustUntil() { return sp.getLong("trust_until", 0); }
+    boolean trustActive() { return trustUntil() > System.currentTimeMillis(); }
+    void setTrustUntil(long ms) { sp.edit().putLong("trust_until", ms).apply(); }
+
     boolean paired() { return !token().isEmpty() && !serverUrl().isEmpty(); }
 
     void setPairing(String server, String token, String deviceId, String tz) {

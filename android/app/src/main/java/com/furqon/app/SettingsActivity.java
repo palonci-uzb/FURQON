@@ -114,6 +114,8 @@ public class SettingsActivity extends Screen {
         pr.addView(row("bell", "Bildirishnomalar", notif ? "Ruxsat berilgan" : "Ruxsat kerak", null, v -> {
             if (notif) toast("Bildirishnomalar yoqilgan"); else Perms.request(this, Perms.NOTIFICATIONS);
         }));
+        pr.addView(row("shield", "Ishonch oynasi", Prefs.of(this).trustActive() ? "Ochiq — yopish uchun bosing" : "AI shu muddat so'ramasdan ishlaydi",
+            null, v -> trustDialog()));
         pr.addView(row("shield", "Maxfiylik va ruxsatlar", "Ruxsatlar ro'yxati", null, v -> togglePerms()));
         permsBox = new LinearLayout(this);
         permsBox.setOrientation(LinearLayout.VERTICAL);
@@ -220,5 +222,33 @@ public class SettingsActivity extends Screen {
             permsBox.addView(r);
         }
         permsBox.setVisibility(View.VISIBLE);
+    }
+
+    private void trustDialog() {
+        final Prefs p = Prefs.of(this);
+        if (p.trustActive()) {
+            TrustService.close(this);
+            toast("Ishonch oynasi yopildi");
+            return;
+        }
+        if (!FurqonAccessibilityService.connected) {
+            toast("Avval Sozlamalar > Maxsus imkoniyatlar > FURQON'ni yoqing");
+            try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (RuntimeException ignored) { }
+            return;
+        }
+        final int[] mins = {5, 10, 60};
+        new AlertDialog.Builder(this)
+            .setTitle("Ishonch oynasi")
+            .setMessage("Tanlangan muddat davomida FURQON AI shu qurilmada ekranni o'qiydi, bosadi va yozadi, hech narsa so'ramaydi. "
+                + "Bildirishnomada qolgan vaqt ko'rinib turadi. Parol maydonlari o'qilmaydi. Ekran qulflangan bo'lsa ishlamaydi.")
+            .setItems(new String[] {"5 daqiqa", "10 daqiqa", "1 soat"}, (d, which) -> {
+                final int m = mins[which];
+                new Thread(() -> {
+                    boolean ok = TrustService.open(getApplicationContext(), m);
+                    runOnUiThread(() -> toast(ok ? "Ishonch oynasi ochildi: " + m + " daqiqa" : "Serverga ulanib bo'lmadi"));
+                }, "furqon-trust-open").start();
+            })
+            .setNegativeButton("Bekor", null)
+            .show();
     }
 }

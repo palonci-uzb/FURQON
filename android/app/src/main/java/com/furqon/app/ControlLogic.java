@@ -15,11 +15,18 @@ import java.util.regex.Pattern;
  */
 final class ControlLogic {
     static final Set<String> ACTIONS = new HashSet<>(Arrays.asList(
-        "open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back"));
+        "open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back",
+        "ui_snapshot", "ui_click", "ui_type", "ui_scroll"));
+    /** Faqat ishonch oynasi ochiq bo'lganda bajariladi. */
+    static final Set<String> UI_ACTIONS = new HashSet<>(Arrays.asList("ui_snapshot", "ui_click", "ui_type", "ui_scroll"));
     private static final Pattern APP = Pattern.compile("^[\\p{L}\\p{N}_ .'\\-]{1,40}$");
     static final long TTL_MS = 120_000L;
 
     private ControlLogic() {}
+
+    static boolean isUi(String a) {
+        return a != null && UI_ACTIONS.contains(a);
+    }
 
     static boolean knownAction(String a) {
         return a != null && ACTIONS.contains(a);
@@ -105,6 +112,12 @@ final class ControlLogic {
         if (longest <= maxDim) return new int[] {w, h};
         double k = (double) maxDim / longest;
         return new int[] {Math.max(1, (int) Math.round(w * k)), Math.max(1, (int) Math.round(h * k))};
+    }
+
+    /** Qator uzilishlarini saqlaydi (ekran ro'yxati uchun). */
+    static String clipRaw(String s, int n) {
+        String t = s == null ? "" : s;
+        return t.length() > n ? t.substring(0, n) : t;
     }
 
     static String clipText(String s, int n) {

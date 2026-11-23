@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import datetime, timezone
 
 from . import actions as A
@@ -34,6 +35,33 @@ class ControlCenter:
     def set_tg(self, tg) -> None:
         self.tg = tg
 
+    # ---------- ishonch oynasi ----------
+    TRUST_MINUTES = (0, 5, 10, 60)
+
+    def trust_until(self, device_id: str) -> float:
+        try:
+            return float(self.db.get_setting(f"trust_{device_id}", "0") or 0)
+        except ValueError:
+            return 0.0
+
+    def trust_active(self, device_id: str) -> bool:
+        return self.trust_until(device_id) > time.time()
+
+    def set_trust(self, device_id: str, minutes: int) -> float:
+        """Egasi o'z telefonida bosadi. Muddat tugagach hamma narsa o'z-o'zidan yopiladi."""
+        if minutes not in self.TRUST_MINUTES:
+            raise ValueError("5, 10 yoki 60 daqiqa")
+        until = time.time() + minutes * 60 if minutes else 0.0
+        self.db.set_setting(f"trust_{device_id}", str(until))
+        self.db.log_event("trust", f"{device_id[:8]} {minutes} daqiqa")
+        if not minutes:
+            self.store.cancel_open(device_id)
+        return until
+
+    def trust_text(self, dev) -> str:
+        left = int(self.trust_until(dev["id"]) - time.time())
+        return f"ishonch oynasi {left // 60 + 1} daqiqa qoldi" if left > 0 else "ishonch oynasi yopiq"
+
     # ---------- global ----------
     def enabled(self) -> bool:
         return (self.db.get_setting("control_global", "off") or "off") == "on"
@@ -41,6 +69,8 @@ class ControlCenter:
     def set_enabled(self, on: bool) -> str:
         self.db.set_setting("control_global", "on" if on else "off")
         if not on:
+            for d in self.devices():
+                self.db.set_setting(f"trust_{d['id']}", "0")           # global o'chirgich ishonch oynalarini ham yopadi
             n = self.store.cancel_open()
             return f"Masofaviy boshqaruv O'CHIRILDI. Kutilayotgan {n} ta buyruq bekor qilindi."
         return ("Masofaviy boshqaruv YOQILDI. Endi har telefon uchun alohida ruxsat bering: /control <telefon> on\n"
@@ -82,6 +112,11 @@ class ControlCenter:
 
     # ---------- ruxsat darvozasi ----------
     def gate(self, dev, action: str) -> str | None:
+        if self.trust_active(dev["id"]):
+            return None            # egasi o'z telefonida oynani yoqqan: so'rovsiz, limitsiz (muddat tugaguncha)
+        if action in A.TRUST_ONLY:
+            return (f"«{self.label(dev)}»da ishonch oynasi yopiq. Egasi telefonda FURQON > Sozlamalar > "
+                    f"«Ishonch oynasi»ni yoqsin.")
         if not self.enabled():
             return "Masofaviy boshqaruv o'chiq. Yoqish: /control on"
         ctl = self.store.ctl(dev["id"])
@@ -113,7 +148,7 @@ class ControlCenter:
         err = self.gate(dev, action)
         if err:
             return err
-        need = confirm or action in A.ALWAYS_CONFIRM
+        need = (confirm or action in A.ALWAYS_CONFIRM) and not self.trust_active(dev["id"])
         name = self.label(dev)
         if need:
             cid = self.store.add(dev["id"], action, clean, source, "awaiting", TTL_S)
@@ -123,6 +158,31 @@ class ControlCenter:
             return f"Tasdiq kutilmoqda (#{cid}). Tugmani bosing yoki /yes {cid} · /no {cid}"
         cid = self.store.add(dev["id"], action, clean, source, "queued", TTL_S)
         return self._dispatch(cid, dev)
+
+    def enqueue(self, hint_or_dev, action: str, params: dict | None, source: str = "agent") -> tuple[int | None, str]:
+        """Agent/Live uchun: tasdiqsiz navbatga qo'yadi (gate va whitelist baribir tekshiriladi). (id, xato)."""
+        try:
+            clean = A.validate(action, params)
+        except A.BadParams as e:
+            return None, f"noto'g'ri: {e}"
+        dev = hint_or_dev
+        if isinstance(hint_or_dev, str):
+            dev, err = self.resolve(hint_or_dev)
+            if dev is None:
+                return None, err
+        err = self.gate(dev, action)
+        if err:
+            return None, err
+        return self.store.add(dev["id"], action, clean, source, "queued", TTL_S), ""
+
+    def wait_result(self, cid: int, timeout_s: float = 15.0) -> tuple[str, str]:
+        end = time.time() + timeout_s
+        while time.time() < end:
+            c = self.store.get(cid)
+            if c is not None and c["status"] in ("done", "failed", "denied", "expired", "cancelled"):
+                return c["status"], c["result"] or ""
+            time.sleep(0.4)
+        return "timeout", "telefon javob bermadi (ishonch oynasi yoqiqmi, internet bormi?)"
 
     def confirm(self, cid: int, yes: bool) -> str:
         c = self.store.get(cid)
@@ -174,9 +234,10 @@ class ControlCenter:
             return False, "not_active"
         if status not in ("done", "failed", "denied"):
             return False, "bad_status"
-        self.store.set_status(cid, status, text)
+        keep = 6000 if c["action"] == "ui_snapshot" else 300
+        self.store.set_status(cid, status, text, maxlen=keep)
         dev = self.notify.store.get_device(device_id)
-        if self.tg and dev is not None and c["action"] != "screenshot":
+        if self.tg and dev is not None and c["action"] != "screenshot" and c["source"] != "agent":
             mark = {"done": "✔", "failed": "✖", "denied": "⛔"}[status]
             self.tg.text(f"{mark} {self.label(dev)}: {text or A.LABEL.get(c['action'], c['action'])}")
         return True, ""
