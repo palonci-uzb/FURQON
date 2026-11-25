@@ -819,13 +819,24 @@ function lvMic(){
   LV.src.connect(LV.proc);LV.proc.connect(LV.ac.destination);
 }
 /* mikrofon band bo'lsa ("Could not start audio source") qayta urinadi, so'ng oddiyroq sozlama bilan */
-function lvGetMic(n){
-  var c=n<2?{echoCancellation:true,noiseSuppression:true,autoGainControl:true}:true;
+/* sahifa o'zi ochgan hamma mikrofon oqimini kuzatadi: unutilib qolgani yangi ulanishni "band" qilib qo'ymasin */
+var MICS=[];
+(function(){var md=navigator.mediaDevices;if(!md||!md.getUserMedia||md.__tracked)return;var orig=md.getUserMedia.bind(md);md.__tracked=1;
+  md.getUserMedia=function(c){return orig(c).then(function(st){if(c&&c.audio)MICS.push(st);return st})}})();
+function releaseMics(){MICS.splice(0).forEach(function(st){try{st.getTracks().forEach(function(t){t.stop()})}catch(e){}});
+  try{if(rec){var r=rec;rec=null;r.onstop=null;try{r.stop()}catch(e){}}}catch(e){}}
+function lvGetMic(n,diag){
+  if(!n)releaseMics();
+  var D=diag||"";
+  try{if(window.FurqonAndroid&&window.FurqonAndroid.micPrep)D=window.FurqonAndroid.micPrep()}catch(e){}
+  /* 0-1: odatdagi (aks-sado bekor); 2-3: ovozni qayta ishlashsiz (boshqa audio manba bilan ochiladi); 4: brauzer standarti */
+  var c=n<2?{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
+        :n<4?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:true;
   return navigator.mediaDevices.getUserMedia({audio:c}).catch(function(e){
     var m=String(e&&(e.name+" "+e.message)||e);
-    if(n<4&&/NotReadable|audio source|Abort|Overconstrained/i.test(m))return new Promise(function(r){setTimeout(r,700+n*500)}).then(function(){return lvGetMic(n+1)});
-    if(/NotReadable|audio source/i.test(m))throw new Error("Mikrofonni boshqa ilova band qilgan (qo'ng'iroq, ovoz yozuvchi, Hi Google). Uni yoping yoki FURQON'ni to'liq yopib qayta oching");
-    throw e;
+    if(n<5&&/NotReadable|audio source|Abort|Overconstrained|NotAllowed/i.test(m)&&!/Permission denied/i.test(m))
+      return new Promise(function(r){setTimeout(r,600+n*400)}).then(function(){return lvGetMic(n+1,D)});
+    throw new Error(m.replace(/^Error:?\s*/,"")+(D?" ["+D+"]":""));
   });
 }
 function lvStart(){

@@ -27,6 +27,7 @@
     <!-- Ovoz (keyingi bosqichlar) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- Ovoz tanish va ovozli o'qish xizmatlarini ko'rish (Android 11+) -->

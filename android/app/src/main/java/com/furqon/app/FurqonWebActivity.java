@@ -187,6 +187,21 @@ public class FurqonWebActivity extends Activity {
             new Thread(new Runnable() { @Override public void run() { TrustService.open(getApplicationContext(), minutes); } }, "furqon-trust-open").start();
             return "ok";
         }
+        /** Mikrofonni tayyorlaydi (rejim NORMAL, ovozsizlik o'chiriladi) va holatni matn qilib qaytaradi (tashxis uchun). */
+        @JavascriptInterface public String micPrep() {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int mode = am.getMode();
+                boolean muted = am.isMicrophoneMute();
+                if (mode != android.media.AudioManager.MODE_IN_CALL && mode != android.media.AudioManager.MODE_NORMAL) am.setMode(android.media.AudioManager.MODE_NORMAL);
+                if (muted) am.setMicrophoneMute(false);
+                int active = android.os.Build.VERSION.SDK_INT >= 24 ? am.getActiveRecordingConfigurations().size() : -1;
+                return "rejim=" + mode + ", mikrofon-ovozsiz=" + muted + ", faol-yozuvlar=" + active
+                    + ", ruxsat=" + (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+            } catch (RuntimeException e) {
+                return "tashxis xatosi: " + e.getClass().getSimpleName();
+            }
+        }
         @JavascriptInterface public void trustClose() { TrustService.close(getApplicationContext()); }
         @JavascriptInterface public int trustLeft() {
             long l = Prefs.of(getApplicationContext()).trustUntil() - System.currentTimeMillis();
