@@ -365,6 +365,8 @@ body.has3d #orb svg{display:none}
     <div class="composer glass idle" id="comp">
       <textarea id="inp" rows="1" placeholder="Xabar yozing yoki ovozli suhbatni boshlang…" maxlength="4000"></textarea>
       <div class="wave" id="wave"></div>
+      <button class="mic" id="attach" aria-label="Rasm yuborish" style="background:rgba(255,255,255,.08)"><svg class="ic" viewBox="0 0 24 24" style="stroke-width:2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/></svg></button>
+      <input type="file" id="imgin" accept="image/*" style="display:none">
       <button class="mic" id="mic" aria-label="Ovoz"><svg class="ic" viewBox="0 0 24 24" style="stroke-width:2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button class="send" id="send" aria-label="Yuborish"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg></button>
     </div>
@@ -461,6 +463,25 @@ function speak(t){
     if(v){u.voice=v;u.lang=v.lang}else u.lang="uz-UZ";speechSynthesis.speak(u)}catch(e){}
 }
 
+function sendImage(file){
+  if(!file||busy)return;busy=true;$("#orb").classList.add("busy");
+  var cap=$("#inp").value.trim();$("#inp").value="";
+  var img=new Image(),u=URL.createObjectURL(file);
+  img.onerror=function(){busy=false;$("#orb").classList.remove("busy");toast("Rasm ochilmadi")};
+  img.onload=function(){
+    var s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement("canvas");cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);
+    var b64=cv.toDataURL("image/jpeg",0.82).split(",")[1];
+    push({me:1,t:"🖼 Rasm yuborildi"+(cap?": "+cap:""),at:Date.now()});
+    var typ=document.createElement("div");typ.className="row";typ.innerHTML='<div class="av">'+AV+'</div><div class="bub typing"><span></span><span></span><span></span> <em class="tt">Rasmni ko\'ryapman…</em></div>';
+    $("#chat").appendChild(typ);scrollDown();
+    api("/chat/image",{body:{image_b64:b64,text:cap}}).then(function(j){
+      typ.remove();busy=false;$("#orb").classList.remove("busy");
+      if(j.ok){(j.messages||[]).forEach(function(t,i){setTimeout(function(){push({me:0,t:t,at:Date.now()})},i*160)})}
+      else push({me:0,t:"Rasm yuborilmadi: "+(j.error||"noma'lum"),at:Date.now(),err:1})
+    }).catch(function(e){typ.remove();busy=false;$("#orb").classList.remove("busy");if(e.message!=="unauthorized")push({me:0,t:"Serverga ulanib bo'lmadi.",at:Date.now(),err:1})})
+  };img.src=u;
+}
 function send(text){
   text=(text||"").trim();if(!text||busy)return;
   busy=true;$("#orb").classList.add("busy");
@@ -797,11 +818,21 @@ function lvMic(){
   };
   LV.src.connect(LV.proc);LV.proc.connect(LV.ac.destination);
 }
+/* mikrofon band bo'lsa ("Could not start audio source") qayta urinadi, so'ng oddiyroq sozlama bilan */
+function lvGetMic(n){
+  var c=n<2?{echoCancellation:true,noiseSuppression:true,autoGainControl:true}:true;
+  return navigator.mediaDevices.getUserMedia({audio:c}).catch(function(e){
+    var m=String(e&&(e.name+" "+e.message)||e);
+    if(n<4&&/NotReadable|audio source|Abort|Overconstrained/i.test(m))return new Promise(function(r){setTimeout(r,700+n*500)}).then(function(){return lvGetMic(n+1)});
+    if(/NotReadable|audio source/i.test(m))throw new Error("Mikrofonni boshqa ilova band qilgan (qo'ng'iroq, ovoz yozuvchi, Hi Google). Uni yoping yoki FURQON'ni to'liq yopib qayta oching");
+    throw e;
+  });
+}
 function lvStart(){
   if(LV.state!=="off")return lvStop();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket){toast("Bu brauzerda jonli ovoz yo'q");return micToggle()}
   lvState("thinking","ULANYAPMAN…");LV.handle=null;LV.tries=0;LV.pend=0;
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
+  lvGetMic(0)
   .then(function(st){LV.stream=st;return lvConnect()})
   .then(lvMic)
   .catch(function(e){
@@ -848,6 +879,7 @@ $("#lvend").onclick=function(){lvStop()};
 $("#mic").onclick=lvStart;$("#chipMic").onclick=lvStart;
 
 (function(){var b=$("#trustbtn");if(b)b.onclick=openTrust;setInterval(trustPaint,1000);trustPaint()})();
+(function(){var a=$("#attach"),f=$("#imgin");if(!a||!f)return;a.onclick=function(){f.value="";f.click()};f.onchange=function(){if(f.files&&f.files[0])sendImage(f.files[0])}})();
 /* ---- ishga tushirish ---- */
 function boot(){renderAll();loadAi();clearInterval(boot.t);boot.t=setInterval(loadAi,30000)}
 window.addEventListener("load",function(){

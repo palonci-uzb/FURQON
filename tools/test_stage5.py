@@ -144,7 +144,7 @@ def old_db_upgrades_keeping_data():
     db = Database(tmp)
     db.execute("INSERT INTO inbox(ts,chat_id,message_id,kind,text) VALUES('x',1,1,'text','salom')")
     db.execute("PRAGMA user_version=4")
-    for t in ("habit_logs", "habits", "entries", "goals", "vocab", "facts", "results", "mistakes", "outbox", "device_commands", "device_control", "traits", "ai_replies", "lessons", "neurons", "seeds", "synapses", "skills", "cmd_log", "skill_hints", "plan_draft", "plan_items", "watch_apps", "app_usage"):
+    for t in ("habit_logs", "habits", "entries", "goals", "vocab", "facts", "results", "mistakes", "outbox", "device_commands", "device_control", "traits", "ai_replies", "lessons", "neurons", "seeds", "synapses", "skills", "cmd_log", "skill_hints", "plan_draft", "plan_items", "watch_apps", "app_usage", "neuron_facts"):
         db.execute(f"DROP TABLE {t}")
     db.close()
     db2 = Database(tmp)

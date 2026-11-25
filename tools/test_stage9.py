@@ -282,7 +282,8 @@ def old_unused_neurons_pruned():
     old = datetime.now(UTC) - timedelta(days=400)
     g.db.execute("UPDATE neurons SET last_fire=?, weight=0.1", (old.isoformat(),))
     g.db.execute("UPDATE synapses SET last_fire=?", (old.isoformat(),))
-    assert g.prune() >= 1 and g.stats()["neurons"] == 0
+    assert g.prune() >= 1
+    assert g.db.query("SELECT COUNT(*) n FROM neurons WHERE kind NOT IN ('theme','era')")[0]["n"] == 0   # mavzu neyronlari unutilmaydi
 
 
 @test
@@ -302,8 +303,38 @@ def forget_removes_neuron_and_synapses():
     g.observe("listening mashq qildim")
     assert g.forget("listening")
     assert not g.db.query("SELECT 1 FROM neurons WHERE label='listening'")
-    assert g.db.query("SELECT COUNT(*) n FROM synapses")[0]["n"] == 0
+    assert g.db.query("SELECT COUNT(*) n FROM synapses s JOIN neurons n ON n.id=s.a OR n.id=s.b WHERE n.label='listening'")[0]["n"] == 0
     assert not g.forget("yo'qsan")
+
+
+@test
+def topic_and_era_neurons_collect_facts():
+    g = NeuronGraph(Database(":memory:"))
+    g.observe("2019-yilda maktabda o'qiganman, o'qituvchim Kamola opa juda yaxshi edi")
+    labels = {r["label"]: r["kind"] for r in g.db.query("SELECT label, kind FROM neurons")}
+    assert labels.get("maktab") == "theme" and labels.get("2019 · maktab") == "era" and labels.get("2019-yil") == "era"
+    # faqat mavzu aytilsa ham o'sha davrga tushadi va faktni qaytaradi
+    ctx = g.context("maktabdagi sinfdoshimni esladim")
+    assert "2019 · maktab" in ctx and "Kamola" in ctx, ctx
+    assert "Kamola" in g.context("2019 yil qanday edi")
+    # savol fakt bo'lib yozilmaydi; sir yozilmaydi
+    g.observe("maktab haqida nima deysan?")
+    g.observe("maktabdagi parolim: hunter2hunter2 token sk-abcdefabcdefabcdef")
+    assert g.db.query("SELECT COUNT(*) n FROM neuron_facts")[0]["n"] == 1
+    old = datetime.now(UTC) - timedelta(days=900)
+    g.db.execute("UPDATE neurons SET last_fire=?", (old.isoformat(),))
+    g.prune()
+    assert g.db.query("SELECT 1 FROM neurons WHERE label='maktab'")
+
+
+@test
+def neuron_topics_backfill_from_inbox():
+    db = Database(":memory:")
+    db.execute("INSERT INTO inbox(ts,chat_id,message_id,kind,text) VALUES('2026-01-01T10:00:00+00:00',1,1,'text',"
+               "'2021-yil universitetda o''qirdim, diplom ishim qiyin edi')")
+    g = NeuronGraph(db)
+    assert g.backfill_topics() == 1 and g.backfill_topics() == 0
+    assert "2021 · universitet" in g.context("universitet davri")
 
 
 @test

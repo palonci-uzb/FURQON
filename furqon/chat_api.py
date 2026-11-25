@@ -3,6 +3,7 @@ Chat Telegramdagi bilan BIR XIL miya: xotira, xarakter, AI amallari, kun rejasi.
 from __future__ import annotations
 
 import base64
+import uuid
 import binascii
 import threading
 import time
@@ -71,6 +72,40 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
         except Exception:  # noqa: BLE001
             pass
         return jsonify({"ok": True, "messages": list(sink) or ["…"], "brain": brain})
+
+    @bp.post("/chat/image")
+    @auth
+    def chat_image():
+        """Rasm yuborish (kamera/galereya). Telegramdagi rasm bilan bir xil yo'l: AI ko'radi va javob beradi."""
+        b = bot()
+        if b is None or b.owner_id is None:
+            return jsonify({"ok": False, "error": "not_ready"}), 503
+        d = request.get_json(silent=True) or {}
+        raw = d.get("image_b64")
+        if not isinstance(raw, str) or not raw or len(raw) > 6_000_000:
+            return jsonify({"ok": False, "error": "bad_image"}), 400
+        try:
+            data = base64.b64decode(raw, validate=True)
+        except (ValueError, TypeError):
+            return jsonify({"ok": False, "error": "bad_image"}), 400
+        if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:4] == b"RIFF"):
+            return jsonify({"ok": False, "error": "bad_image"}), 400
+        caption = str(d.get("text", "")).strip()[:MAX_TEXT]
+        notify_store.touch_device(g.device["id"])
+        owner = b.owner_id
+        fid = "web:" + uuid.uuid4().hex
+        if len(b.web_files) > 8:
+            b.web_files.pop(next(iter(b.web_files)))
+        b.web_files[fid] = data
+        mime = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+        msg = {"message_id": int(time.time() * 1000) % 2_000_000_000, "chat": {"id": owner, "type": "private"},
+               "from": {"id": owner}, "photo": [{"file_id": fid, "file_size": len(data), "width": 0, "height": 0}]}
+        if caption:
+            msg["caption"] = caption
+        with lock, b.capture() as sink:
+            b.handle_update({"update_id": 0, "message": msg})
+        b.web_files.pop(fid, None)
+        return jsonify({"ok": True, "messages": list(sink) or ["…"], "mime": mime})
 
     def app_hints(b) -> list[str]:
         """Ovoz tanishga yordam: foydalanuvchining ilovalari (ko'p ishlatilganlari oldin)."""

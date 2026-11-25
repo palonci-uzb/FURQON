@@ -355,6 +355,39 @@ def main() -> int:
     return 1 if FAILED else 0
 
 
+@test
+def web_image_goes_through_vision():
+    import base64 as b64
+    from furqon.ai import ChatResult
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    seen = {}
+
+    class R:
+        def active_count(self):
+            return 1
+
+        def chat(self, messages, tier="smart", max_tokens=800, temperature=0.6):
+            seen["tier"] = tier
+            seen["img"] = any(isinstance(m["content"], list) and m["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+                              for m in messages)
+            return ChatResult("Bu mushuk rasmi", "p", "m", tier, 5)
+    bot.router = R()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    app.config["FURQON_BOT"] = bot
+    _, tok = store.register_device("T", "android", None)
+    H = {"Authorization": f"Bearer {tok}"}
+    c = app.test_client()
+    jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+    r = c.post("/api/v1/chat/image", headers=H, json={"image_b64": b64.b64encode(jpeg).decode(), "text": "bu nima?"}).get_json()
+    assert r["ok"] and any("mushuk" in m for m in r["messages"]), r
+    assert seen["tier"] == "vision" and seen["img"] and not bot.web_files
+    assert c.post("/api/v1/chat/image", headers=H, json={"image_b64": b64.b64encode(b"hello world").decode()}).status_code == 400
+    assert c.post("/api/v1/chat/image", headers=H, json={}).status_code == 400
+
+
 if __name__ == "__main__":
     sys.exit(main())
 

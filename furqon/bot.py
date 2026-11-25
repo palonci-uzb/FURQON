@@ -113,6 +113,7 @@ class Bot:
         self.mind = mind
         self._tl = threading.local()
         self.control = control
+        self.web_files: dict[str, bytes] = {}      # ilova/veb orqali kelgan rasmlar (Telegram file_id o'rniga)
         self.connectors = connectors
         self.notify = notify
         self.memory = memory
@@ -362,8 +363,9 @@ class Bot:
             return
         self.api.send_chat_action(chat_id, "typing")
         try:
-            raw = self.api.download_file(item["file_id"])
-        except TelegramError as e:
+            fid = str(item["file_id"] or "")
+            raw = self.web_files.pop(fid) if fid.startswith("web:") and fid in self.web_files else self.api.download_file(fid)
+        except (TelegramError, KeyError) as e:
             self.reply(chat_id, f"Rasm saqlandi #{inbox_id}, lekin yuklab bo'lmadi: {e}")
             return
         prompt = item["text"].strip() or VISION_PROMPT

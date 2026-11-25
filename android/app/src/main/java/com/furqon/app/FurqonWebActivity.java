@@ -24,6 +24,8 @@ import android.webkit.WebViewClient;
  */
 public class FurqonWebActivity extends Activity {
     private static final int REQ_MIC = 71;
+    private static final int REQ_FILE = 72;
+    private android.webkit.ValueCallback<Uri[]> fileCb;
     private WebView web;
     private PermissionRequest pendingPerm;
     private String[] pendingRes;
@@ -69,6 +71,23 @@ public class FurqonWebActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** <input type=file>: rasm tanlash (galereya/kamera). Busiz WebView'da rasm yuborib bo'lmaydi. */
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    pick.setType("image/*");
+                    startActivityForResult(Intent.createChooser(pick, "Rasm tanlang"), REQ_FILE);
+                } catch (Exception e) {
+                    fileCb = null;
+                    cb.onReceiveValue(null);
+                    return false;
+                }
+                return true;
+            }
+
             @Override public void onPermissionRequest(final PermissionRequest req) {
                 runOnUiThread(new Runnable() { @Override public void run() {
                     if (!host.equalsIgnoreCase(Uri.parse(req.getOrigin().toString()).getHost())) { req.deny(); return; }
@@ -114,6 +133,16 @@ public class FurqonWebActivity extends Activity {
         i.putExtra("native", true);
         startActivity(i);
         finish();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_FILE || fileCb == null) return;
+        Uri[] out = null;
+        if (res == RESULT_OK && data != null && data.getData() != null) out = new Uri[] {data.getData()};
+        fileCb.onReceiveValue(out);
+        fileCb = null;
     }
 
     @Override

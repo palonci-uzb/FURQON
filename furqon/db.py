@@ -392,6 +392,16 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (day, device_id, package)
     );
     """,
+    # 12: Mavzu/davr neyronlariga bog'langan faktlar (masalan «2019 · maktab» ga tegishli gaplar)
+    """
+    CREATE TABLE neuron_facts (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        neuron_id INTEGER NOT NULL,
+        text      TEXT NOT NULL,
+        created   TEXT NOT NULL
+    );
+    CREATE INDEX idx_neuron_facts ON neuron_facts(neuron_id)
+    """,
 ]
 
 

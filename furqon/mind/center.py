@@ -26,6 +26,10 @@ class MindCenter:
         self.transcriber, self.router = transcriber, router
         self.character = Character(db)
         self.neurons = NeuronGraph(db)
+        try:
+            self.neurons.backfill_topics()
+        except Exception:  # noqa: BLE001
+            log.exception("neuron backfill")
         self.skills = Skills(db)
 
     # ---- sozlamalar ----
