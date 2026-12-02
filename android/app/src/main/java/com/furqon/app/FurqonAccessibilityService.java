@@ -51,7 +51,7 @@ public class FurqonAccessibilityService extends AccessibilityService {
     }
 
     /** Boshqa ilovani ochish: xizmat kontekstidan boshlash Android 10+ ning "fonda ochish" cheklovidan o'tadi. */
-    static boolean startActivity(android.content.Intent i) {
+    static boolean startFromService(android.content.Intent i) {
         FurqonAccessibilityService s = instance;
         if (s == null) return false;
         try {

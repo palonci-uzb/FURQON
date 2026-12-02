@@ -139,7 +139,7 @@ final class CommandRunner {
         PendingIntent tap = PendingIntent.getActivity(c, notifId, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         boolean direct = Perms.overlay(c) || FurqonAccessibilityService.connected;
         boolean tried = false;
-        if (FurqonAccessibilityService.startActivity(new Intent(i))) {
+        if (FurqonAccessibilityService.startFromService(new Intent(i))) {
             return new String[] {"done", label + " ochildi"};       // ishonch oynasi/xizmat orqali: bildirishnomasiz
         }
         if (direct) {

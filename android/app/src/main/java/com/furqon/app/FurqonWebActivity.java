@@ -26,7 +26,7 @@ import android.webkit.WebViewClient;
 public class FurqonWebActivity extends Activity {
     private static final int REQ_MIC = 71;
     private static final int REQ_FILE = 72;
-    private android.view.View splash;
+    private android.widget.TextView splash;
 
     private void hideSplash() {
         if (splash == null) return;
@@ -232,7 +232,7 @@ public class FurqonWebActivity extends Activity {
         }
         @JavascriptInterface public String micPrep() {
             try {
-                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(android.content.Context.AUDIO_SERVICE);
                 int mode = am.getMode();
                 boolean muted = am.isMicrophoneMute();
                 if (mode != android.media.AudioManager.MODE_IN_CALL && mode != android.media.AudioManager.MODE_NORMAL) am.setMode(android.media.AudioManager.MODE_NORMAL);
