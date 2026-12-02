@@ -73,6 +73,17 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
             pass
         return jsonify({"ok": True, "messages": list(sink) or ["…"], "brain": brain})
 
+    @bp.post("/pair/new")
+    @auth
+    def pair_new():
+        """Ulangan qurilmadan yangi qurilma (planshet) uchun bir martalik kod. Telegram kerak emas."""
+        import sqlite3 as _sq  # noqa: F401
+        code = notify_store.create_pair_code()
+        server = request.host_url.rstrip("/")
+        if server.startswith("http://") and "onrender.com" in server:
+            server = "https://" + server[len("http://"):]
+        return jsonify({"ok": True, "code": code, "server": server, "minutes": 10})
+
     @bp.get("/dl/<token>/<name>")
     def download(token, name):
         """Hujjat yuklab olish. Havola tasodifiy (128 bit) va 3 soatdan keyin o'chadi."""

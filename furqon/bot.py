@@ -531,7 +531,7 @@ class Bot:
             head, _, arg = text.partition(" ")
             cmd = head.split("@")[0].lower()
             # Slash-buyruqlar olib tashlangan: faqat egalikni da'vo qilish ishlaydi, qolgani oddiy gap sifatida AI'ga boradi.
-            if cmd not in ("/start", "/claim", "/id") and os.environ.get("FURQON_LEGACY_COMMANDS") != "1":
+            if cmd not in ("/start", "/claim", "/id", "/pair") and os.environ.get("FURQON_LEGACY_COMMANDS") != "1":
                 cmd, arg = "", ""
 
         # Hamma uchun ochiq: faqat o'z ID'ni ko'rish va egalikni da'vo qilish

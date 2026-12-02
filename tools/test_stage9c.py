@@ -436,6 +436,21 @@ def documents_pptx_docx_xlsx_pdf_and_download():
     assert any("/api/v1/dl/" in t for t in api.sent), api.sent[-2:]
 
 
+@test
+def paired_device_can_issue_pair_code_for_new_device():
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    _, tok = store.register_device("T", "android", None)
+    c = app.test_client()
+    assert c.post("/api/v1/pair/new").status_code == 401
+    r = c.post("/api/v1/pair/new", headers={"Authorization": f"Bearer {tok}"}).get_json()
+    assert r["ok"] and len(r["code"]) == 6 and r["server"].startswith("http")
+    assert store.consume_pair_code(r["code"]) and not store.consume_pair_code(r["code"])
+
+
 if __name__ == "__main__":
     sys.exit(main())
 

@@ -619,6 +619,11 @@ function openApps(){
 function trustLeft(){try{return window.FurqonAndroid&&window.FurqonAndroid.trustLeft?window.FurqonAndroid.trustLeft():0}catch(e){return 0}}
 function trustPaint(){var b=$("#trustbtn");if(!b)return;if(!NATIVE||!window.FurqonAndroid.trustLeft){b.style.display="none";return}
   b.style.display="flex";var l=trustLeft();$("#trustlbl").textContent=l>0?(Math.floor(l/60)+":"+("0"+(l%60)).slice(-2)):"AI nazorati";b.style.color=l>0?"#ffd36b":""}
+function openPair(){api("/pair/new",{body:{}}).then(function(j){
+  if(!j.ok){toast("Kod olinmadi");return}
+  var box=document.createElement("div");
+  box.innerHTML='<div class="card"><p>Yangi qurilmada FURQON ilovasini oching va kiriting:</p><p><b>Server:</b> '+j.server.replace(/^https?:\/\//,"")+'</p><p style="font-size:34px;letter-spacing:6px;color:#ffd36b"><b>'+j.code+'</b></p><p>Kod '+j.minutes+' daqiqa amal qiladi va bir marta ishlaydi.</p></div>';
+  openPanel("Yangi qurilma ulash",box,function(){})}).catch(function(){toast("Serverga ulanib bo'lmadi")})}
 function openTrust(){var box=document.createElement("div"),l=trustLeft();
   box.innerHTML='<div class="card"><p>Tanlangan muddat davomida FURQON AI shu telefonda <b>barcha ilovalarni</b> ko\'radi, bosadi va yozadi, hech narsa so\'ramaydi. Bildirishnomada qolgan vaqt ko\'rinadi, istalgan payt to\'xtatish mumkin. Parol maydonlari o\'qilmaydi.</p></div><div class="act">'+
   (l>0?'<button data-m="0">Hozir yopish</button>':'<button data-m="5">5 daqiqa</button><button data-m="10">10 daqiqa</button><button data-m="60">1 soat</button>')+'</div>';
@@ -632,11 +637,13 @@ function openSettings(){
     '<p class="muted">«Tez» — oddiy suhbat uchun, «Aqlli» — chuqur fikrlash uchun. API kalitlari faqat serverda saqlanadi, bu yerda ko\'rinmaydi.</p></div>'+
     '<div class="act"><button class="mvoice"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Ovozli javob<span class="tog"></span></button>'+
     '<button id="mclear"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Shu qurilmadagi suhbat tarixini tozalash</button>'+
-    ''+(NATIVE?'<button id="mphone"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Telefon sozlamalari va «Hi FURQON»</button>':'')+'<button id="mout"><svg class="ic" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>Chiqish (qurilmani uzish)</button></div>';
+    '<button id="mpair"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Yangi qurilma ulash (planshet/telefon)</button>'+
+    (NATIVE?'<button id="mphone"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Telefon sozlamalari va «Hi FURQON»</button>':'')+'<button id="mout"><svg class="ic" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>Chiqish (qurilmani uzish)</button></div>';
   openPanel("Sozlamalar",box,function(){
     $$(".mtier button",box).forEach(function(b){b.onclick=function(){setTier(b.getAttribute("data-t"))}});paintTier();
     $(".mvoice",box).onclick=function(){toggleVoice()};paintVoice();
     $("#mclear",box).onclick=function(){msgs=[];save();renderAll();closePanel();toast("Tozalandi")};
+    if($("#mpair",box))$("#mpair",box).onclick=function(){closePanel();openPair()};
     if(NATIVE&&$("#mphone",box))$("#mphone",box).onclick=function(){window.FurqonAndroid.openSettings()};
     $("#mout",box).onclick=function(){closePanel();logout(false)};
   });
