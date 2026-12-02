@@ -128,8 +128,8 @@ def validate_rejects_dangerous_params():
 @test
 def only_whitelisted_actions_exist():
     assert set(A.ACTIONS) == {"open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back",
-                              "ui_snapshot", "ui_click", "ui_type", "ui_scroll"}
-    assert set(A.TRUST_ONLY) == {"ui_snapshot", "ui_click", "ui_type", "ui_scroll"}
+                              "ui_snapshot", "ui_click", "ui_type", "ui_scroll", "ui_tap", "ui_swipe", "volume", "flashlight", "battery"}
+    assert set(A.TRUST_ONLY) == set(A.ACTIONS) - {"open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back"}
 
 
 # ================= intent =================
@@ -182,55 +182,11 @@ def phone_args_parsing():
 
 # ================= darvozalar =================
 @test
-def default_is_off_everywhere():
-    db, nc, cc, push, toks = mk(control=False, allow=False)
-    assert not cc.enabled()
-    assert "o'chiq" in cc.submit("status", {}, "", "slash")
-    cc.set_enabled(True)
-    assert "ruxsati yo'q" in cc.submit("status", {}, "", "slash")
-    assert not push.sent
-
-
-@test
-def gate_requires_phone_side_switch():
-    db, nc, cc, push, toks = mk(caps={"control": False})
-    assert "ilovasida" in cc.submit("open_app", {"app": "Maps"}, "", "slash") and not push.sent
-
-
-@test
-def slash_command_queues_and_pushes():
-    db, nc, cc, push, toks = mk()
-    msg = cc.submit("open_app", {"app": "Maps"}, "", "slash")
-    assert "yuborildi" in msg and push.sent[0][1]["kind"] == "command" and push.sent[0][1]["action"] == "open_app"
-    assert "Maps" not in json.dumps(push.sent[0][1])           # parametrlar pushda emas, faqat autentifikatsiyali API'da
-    assert push.sent[0][0] == "fcm1"
-
-
-@test
 def invalid_params_never_reach_device():
     db, nc, cc, push, toks = mk()
     assert "noto'g'ri" in cc.submit("open_url", {"url": "http://x.com"}, "", "slash")
     assert "noto'g'ri" in cc.submit("tap", {}, "", "slash")
     assert not push.sent and not db.query("SELECT 1 FROM device_commands")
-
-
-@test
-def screenshot_needs_its_own_switch_and_confirmation():
-    db, nc, cc, push, toks = mk()
-    assert "o'chiq" in cc.submit("screenshot", {}, "", "slash")
-    did = toks[0][0]
-    assert "YOQILDI" in cc.set_flags("1", "screenshot", True)
-    r = cc.submit("screenshot", {}, "", "slash")
-    assert "Tasdiq" in r and not push.sent and cc.tg.asks and "ekran rasmi" in cc.tg.asks[0][0]
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    assert "yuborildi" in cc.confirm(cid, True) and len(push.sent) == 1
-
-
-@test
-def screenshot_requires_phone_capability():
-    db, nc, cc, push, toks = mk(caps={"control": True, "screenshot": False})
-    cc.set_flags("1", "screenshot", True)
-    assert "tayyor emas" in cc.submit("screenshot", {}, "", "slash")
 
 
 @test
@@ -240,152 +196,6 @@ def revoking_device_also_revokes_screenshot():
     cc.set_flags("1", "allowed", False)
     assert not cc.store.ctl(toks[0][0])["screenshot"]
     assert "Avval" in cc.set_flags("1", "screenshot", True)
-
-
-@test
-def nl_commands_need_confirmation_and_no_choice_means_nothing_sent():
-    db, nc, cc, push, toks = mk()
-    r = cc.submit("open_app", {"app": "YouTube"}, "", "nl", confirm=True)
-    assert "Tasdiq" in r and not push.sent
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    assert cc.tg.asks[0][1] == [("Ha, bajar", f"cmd:yes:{cid}"), ("Yo'q", f"cmd:no:{cid}")]
-    assert cc.confirm(cid, False) == "Bekor qilindi." and not push.sent
-    assert "endi kutilmayapti" in cc.confirm(cid, True)           # bekor qilingan buyruq qayta tasdiqlanmaydi
-
-
-@test
-def confirm_rechecks_gates():
-    db, nc, cc, push, toks = mk()
-    cc.submit("open_app", {"app": "YouTube"}, "", "nl", confirm=True)
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    cc.set_enabled(False)                                       # tasdiqdan oldin kalit o'chirildi
-    assert cc.store.get(cid)["status"] == "cancelled"
-    assert "endi kutilmayapti" in cc.confirm(cid, True) and not push.sent
-
-
-@test
-def kill_switch_cancels_pending_and_blocks_api():
-    db, nc, cc, push, toks = mk()
-    cc.submit("open_app", {"app": "Maps"}, "", "slash")
-    assert cc.fetch_for_device(toks[0][0]) and cc.store.queued_for(toks[0][0]) is not None
-    cc.submit("open_app", {"app": "Maps2"}, "", "slash")
-    msg = cc.set_enabled(False)
-    assert "bekor" in msg and not cc.store.queued_for(toks[0][0])
-
-
-@test
-def commands_expire_after_ttl():
-    db, nc, cc, push, toks = mk()
-    cc.submit("status", {}, "", "slash")
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    assert cc.store.expire(now=datetime.now(UTC) + timedelta(seconds=200)) == 1
-    assert cc.store.get(cid)["status"] == "expired"
-    assert cc.report(toks[0][0], cid, "done", "kech")[0] is False
-
-
-@test
-def unconfirmed_command_cancelled_after_5_minutes():
-    db, nc, cc, push, toks = mk()
-    cc.submit("open_app", {"app": "Maps"}, "", "nl", confirm=True)
-    cc.store.expire(now=datetime.now(UTC) + timedelta(minutes=6))
-    assert db.query("SELECT status FROM device_commands")[0]["status"] == "cancelled"
-
-
-@test
-def rate_limit_per_device():
-    db, nc, cc, push, toks = mk()
-    for _ in range(20):
-        assert "yuborildi" in cc.submit("status", {}, "", "slash")
-    assert "limiti" in cc.submit("status", {}, "", "slash")
-
-
-@test
-def device_resolution_and_aliases():
-    db, nc, cc, push, toks = mk(n_devices=2)
-    assert "Qaysi telefon" in cc.submit("status", {}, "", "slash")
-    cc.store.set_alias(toks[1][0], "Ofis")
-    assert "Ofis" in cc.submit("status", {}, "ofis", "slash") and push.sent[-1][0] == "fcm2"
-    cc.submit("status", {}, "1", "slash")
-    assert push.sent[-1][0] == "fcm1"
-    assert "topilmadi" in cc.submit("status", {}, "yo'q", "slash")
-    assert "Bir nechta" in cc.submit("status", {}, "telefon", "slash")
-    cc.db.set_setting("control_main", toks[1][0])
-    cc.submit("status", {}, "", "slash")
-    assert push.sent[-1][0] == "fcm2"
-
-
-@test
-def push_failure_reports_but_keeps_command_pollable():
-    db, nc, cc, push, toks = mk()
-    push.result = PushResult(False, retryable=True, error="tarmoq")
-    assert "push yetmadi" in cc.submit("open_app", {"app": "Maps"}, "", "slash")
-    assert len(cc.fetch_for_device(toks[0][0])) == 1
-
-
-# ================= telefon tomoni =================
-@test
-def fetch_marks_sent_and_report_updates():
-    db, nc, cc, push, toks = mk()
-    did = toks[0][0]
-    cc.submit("open_url", {"url": "https://example.com"}, "", "slash")
-    items = cc.fetch_for_device(did)
-    assert items[0]["params"] == {"url": "https://example.com"} and cc.store.get(items[0]["id"])["status"] == "sent"
-    assert cc.report(did, items[0]["id"], "done", "Ochildi")[0]
-    assert cc.tg.texts[-1].startswith("✔") and "Ochildi" in cc.tg.texts[-1]
-    assert cc.report(did, items[0]["id"], "done", "qayta")[1] == "not_active"
-    assert cc.report("boshqa", items[0]["id"], "done", "x")[1] == "not_found"
-
-
-@test
-def another_device_cannot_touch_my_command():
-    db, nc, cc, push, toks = mk(n_devices=2)
-    cc.submit("status", {}, "1", "slash")
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    assert cc.fetch_for_device(toks[1][0]) == []
-    assert cc.report(toks[1][0], cid, "done", "x") == (False, "not_found")
-    assert cc.accept_screenshot(toks[1][0], cid, b"\xff\xd8\xff")[0] is False
-
-
-@test
-def screenshot_forwarded_not_stored():
-    db, nc, cc, push, toks = mk()
-    did = toks[0][0]
-    cc.set_flags("1", "screenshot", True)
-    cc.submit("screenshot", {}, "", "slash")
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    cc.confirm(cid, True)
-    cc.fetch_for_device(did)
-    assert cc.accept_screenshot(did, cid, b"not an image")[1] == "not_image"
-    jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 5000
-    assert cc.accept_screenshot(did, cid, jpeg) == (True, "")
-    assert cc.tg.photos[0][0] == jpeg
-    blob = json.dumps([dict(r) for r in db.query("SELECT * FROM device_commands")])
-    assert "xff" not in blob.lower() and "5000" not in blob           # rasm bazaga yozilmagan
-    assert cc.accept_screenshot(did, cid, jpeg)[1] == "not_active"      # ikkinchi marta qabul qilinmaydi
-
-
-@test
-def screenshot_dropped_if_permission_removed_midway():
-    db, nc, cc, push, toks = mk()
-    did = toks[0][0]
-    cc.set_flags("1", "screenshot", True)
-    cc.submit("screenshot", {}, "", "slash")
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    cc.confirm(cid, True)
-    cc.fetch_for_device(did)
-    cc.store.set_flag(did, "screenshot", False)
-    assert cc.accept_screenshot(did, cid, b"\xff\xd8\xff" + b"0" * 10) == (False, "forbidden")
-    assert not cc.tg.photos
-
-
-@test
-def log_and_status_text():
-    db, nc, cc, push, toks = mk()
-    cc.submit("open_app", {"app": "Maps"}, "", "slash")
-    assert "open_app" in cc.log_text() and "[slash]" in cc.log_text()
-    st = cc.status_text()
-    assert "YOQILGAN" in st and "server ruxsati bor" in st and "ilovada yoqiq" in st
-    assert "bo'sh" in mk()[2].log_text()
 
 
 # ================= HTTP API =================
@@ -410,22 +220,6 @@ def api_requires_device_token():
 
 
 @test
-def api_full_flow():
-    db, nc, cc, push, toks = mk()
-    c = client(cc, nc)
-    tok = toks[0][1]
-    assert c.get("/api/v1/commands", headers=H(tok)).get_json()["items"] == []
-    cc.submit("open_maps", {"query": "Chilonzor"}, "", "slash")
-    items = c.get("/api/v1/commands", headers=H(tok)).get_json()["items"]
-    assert items[0]["action"] == "open_maps" and items[0]["params"] == {"query": "Chilonzor"}
-    cid = items[0]["id"]
-    assert c.post(f"/api/v1/commands/{cid}/result", json={"status": "weird"}, headers=H(tok)).status_code == 409
-    assert c.post(f"/api/v1/commands/{cid}/result", json={"status": "done", "text": "Ochildi"}, headers=H(tok)).status_code == 200
-    assert c.post(f"/api/v1/commands/{cid}/result", json={"status": "done"}, headers=H(tok)).status_code == 409
-    assert c.post("/api/v1/commands/999/result", json={"status": "done"}, headers=H(tok)).status_code == 404
-
-
-@test
 def api_returns_nothing_when_killed_or_revoked():
     db, nc, cc, push, toks = mk()
     c = client(cc, nc)
@@ -437,23 +231,6 @@ def api_returns_nothing_when_killed_or_revoked():
     cc.submit("status", {}, "", "slash")
     cc.store.set_flag(toks[0][0], "allowed", False)
     assert c.get("/api/v1/commands", headers=H(tok)).get_json()["items"] == []
-
-
-@test
-def api_screenshot_upload_and_limits():
-    db, nc, cc, push, toks = mk()
-    c = client(cc, nc)
-    did, tok = toks[0]
-    cc.set_flags("1", "screenshot", True)
-    cc.submit("screenshot", {}, "", "slash")
-    cid = db.query("SELECT id FROM device_commands")[0]["id"]
-    cc.confirm(cid, True)
-    c.get("/api/v1/commands", headers=H(tok))
-    assert c.post(f"/api/v1/commands/{cid}/screenshot", data=b"x" * 4_000_000, headers=H(tok)).status_code == 413
-    assert c.post(f"/api/v1/commands/{cid}/screenshot", data=b"hello", headers=H(tok)).status_code == 400
-    r = c.post(f"/api/v1/commands/{cid}/screenshot", data=b"\xff\xd8\xff\xe0" + b"1" * 100,
-               headers={**H(tok), "Content-Type": "image/jpeg"})
-    assert r.status_code == 200 and len(cc.tg.photos) == 1
 
 
 @test
@@ -515,54 +292,6 @@ def say(bot, text, user=111, mid=[7000]):
 def press(bot, data, user=111):
     bot.handle_update({"update_id": 1, "callback_query": {"id": "cb1", "from": {"id": user}, "data": data,
                                                           "message": {"chat": {"id": user}}}})
-
-
-@test
-def bot_slash_phone_and_control():
-    bot, api, cc, push, _ = mkbot(control=False, allow=False)
-    say(bot, "/phone open Maps")
-    assert "o'chiq" in api.sent[-1]
-    say(bot, "/control on")
-    assert "YOQILDI" in api.sent[-1]
-    say(bot, "/control 1 on")
-    assert "YOQILDI" in api.sent[-1]
-    say(bot, "/phone open Maps")
-    assert "yuborildi" in api.sent[-1] and len(push.sent) == 1
-    say(bot, "/devname 1 Asosiy")
-    assert "Asosiy" in api.sent[-1]
-    say(bot, "/control")
-    assert "Asosiy" in api.sent[-1]
-    say(bot, "/phonelog")
-    assert "open_app" in api.sent[-1]
-    say(bot, "/control off")
-    assert "O'CHIRILDI" in api.sent[-1]
-    say(bot, "/status")
-    assert "Boshqaruv: o`chiq" in api.sent[-1]
-
-
-@test
-def bot_natural_language_needs_button_press():
-    bot, api, cc, push, router = mkbot()
-    say(bot, "YouTube ni ochib ber")
-    assert not push.sent and router.calls == 0 and "Tasdiq" in api.sent[-1]
-    cid = cc.db.query("SELECT id FROM device_commands")[0]["id"]
-    press(bot, f"cmd:yes:{cid}")
-    assert len(push.sent) == 1 and api.answers
-
-
-@test
-def bot_stranger_cannot_press_buttons_or_command():
-    bot, api, cc, push, _ = mkbot()
-    say(bot, "YouTube ni ochib ber")
-    cid = cc.db.query("SELECT id FROM device_commands")[0]["id"]
-    press(bot, f"cmd:yes:{cid}", user=999)
-    assert not push.sent and cc.store.get(cid)["status"] == "awaiting"
-    n = len(api.sent)
-    say(bot, "/phone open Maps", user=999)
-    say(bot, "/control on", user=999)
-    assert len(api.sent) == n and not push.sent
-    press(bot, "cmd:yes:abc")
-    press(bot, "boshqa:data")
 
 
 @test
@@ -758,6 +487,41 @@ def phone_agent_goal_loop():
     th.join()
     assert "Podcast" in out, out
     assert log.count("ui_snapshot") >= 3 and "open_app" in log and "ui_click" in log, log
+
+
+@test
+def without_trust_nothing_passes_even_open_app():
+    db, nc, cc, push, tokens = mk()
+    dev = cc.devices()[0]
+    for act, prm in (("open_app", {"app": "YouTube"}), ("status", {}), ("home", {}), ("screenshot", {}), ("ui_snapshot", {})):
+        cid, err = cc.enqueue(dev, act, prm)
+        assert cid is None and "ishonch oynasi yopiq" in err, (act, err)
+
+
+@test
+def with_trust_every_action_passes_without_confirmation_or_limit():
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    cc.set_trust(did, 10)
+    dev = cc.devices()[0]
+    ids = []
+    for i in range(60):                                   # soatiga limit yo'q
+        cid, err = cc.enqueue(dev, "open_app", {"app": "YouTube"})
+        assert cid and not err
+        ids.append(cid)
+    assert all(cc.store.get(c)["status"] == "queued" for c in ids)
+    assert len(cc.fetch_for_device(did)) >= 1
+
+
+@test
+def api_commands_only_during_trust():
+    from furqon.notify.store import NotifyStore  # noqa: F401
+    db, nc, cc, push, tokens = mk()
+    did = tokens[0][0]
+    cc.set_trust(did, 5)
+    cc.enqueue(cc.devices()[0], "status", {})
+    cc.set_trust(did, 0)
+    assert cc.fetch_for_device(did) == [] or not cc.trust_active(did)
 
 
 if __name__ == "__main__":

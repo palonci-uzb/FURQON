@@ -104,6 +104,11 @@ final class CommandRunner {
                 case "ui_snapshot": res = uiSnapshot(); break;
                 case "ui_click": res = uiResult(FurqonAccessibilityService.click(prm.optInt("index", -1), prm.optString("text", "")), "Bosildi"); break;
                 case "ui_type": res = uiResult(FurqonAccessibilityService.type(prm.optString("text", ""), prm.optBoolean("submit", false)), "Yozildi"); break;
+                case "ui_tap": res = FurqonAccessibilityService.tapAt(prm.optInt("x"), prm.optInt("y")) ? new String[] {"done", "Bosildi"} : new String[] {"failed", "Bosilmadi"}; break;
+                case "ui_swipe": res = FurqonAccessibilityService.swipe(prm.optInt("x1"), prm.optInt("y1"), prm.optInt("x2"), prm.optInt("y2")) ? new String[] {"done", "Surildi"} : new String[] {"failed", "Surilmadi"}; break;
+                case "volume": res = volume(c, prm.optInt("level", -1)); break;
+                case "flashlight": res = flashlight(c, prm.optBoolean("on", true)); break;
+                case "battery": res = battery(c); break;
                 case "ui_scroll": res = uiResult(FurqonAccessibilityService.scroll("down".equals(prm.optString("dir", "down"))), "Aylantirildi"); break;
                 default: res = new String[] {"denied", "Qo'llanmaydi"};
             }
@@ -134,6 +139,9 @@ final class CommandRunner {
         PendingIntent tap = PendingIntent.getActivity(c, notifId, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         boolean direct = Perms.overlay(c) || FurqonAccessibilityService.connected;
         boolean tried = false;
+        if (FurqonAccessibilityService.startActivity(new Intent(i))) {
+            return new String[] {"done", label + " ochildi"};       // ishonch oynasi/xizmat orqali: bildirishnomasiz
+        }
         if (direct) {
             try {
                 c.startActivity(i);
@@ -181,6 +189,39 @@ final class CommandRunner {
         if (bad != null) return new String[] {"denied", bad};
         NotificationHelper.showCommand(c, "FURQON", ControlLogic.clipText(text, 200), NotificationHelper.openApp(c), (int) (7500 + (id % 400)));
         return new String[] {"done", "Xabar ko'rsatildi"};
+    }
+
+    private static String[] volume(Context c, int level) {
+        android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        if (level >= 0) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(max * Math.min(level, 100) / 100f), 0);
+        int cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        return new String[] {"done", "Ovoz: " + Math.round(cur * 100f / Math.max(max, 1)) + "%"};
+    }
+
+    private static String[] flashlight(Context c, boolean on) {
+        try {
+            android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+            for (String id : cm.getCameraIdList()) {
+                Boolean f = cm.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (f != null && f) {
+                    cm.setTorchMode(id, on);
+                    return new String[] {"done", on ? "Chiroq yoqildi" : "Chiroq o'chirildi"};
+                }
+            }
+            return new String[] {"failed", "Chiroq yo'q"};
+        } catch (Exception e) {
+            return new String[] {"failed", "Chiroq: " + e.getClass().getSimpleName()};
+        }
+    }
+
+    private static String[] battery(Context c) {
+        Intent b = c.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return new String[] {"failed", "Batareya o'qilmadi"};
+        int lvl = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1), sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+        int st = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+        boolean ch = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL;
+        return new String[] {"done", "Batareya " + Math.round(lvl * 100f / sc) + "%" + (ch ? ", quvvatlanyapti" : "")};
     }
 
     private static String[] uiSnapshot() {

@@ -61,6 +61,9 @@ TOOLS = [{"functionDeclarations": [
                        "Masalan: «12:30 da writing qilaman».", {"text": S}, ["text"]),
     _decl("growup_status", "Grow Up holati: so'zlar soni, takrorlash kerakligi, streak."),
     _decl("list_phones", "Egasining ulangan telefon/planshetlari va har birida ishonch oynasi ochiq-yopiqligi."),
+    _decl("make_document", "PowerPoint (pptx), Word (docx), Excel (xlsx) yoki PDF fayl tuzib beradi; havola chatga tushadi.",
+          {"kind": {"type": "STRING", "description": "pptx | docx | xlsx | pdf"},
+           "request": {"type": "STRING", "description": "nima haqida, nechta slayd/bo'lim, qaysi til"}}, ["kind", "request"]),
     _decl("phone_task", "Boshqa qurilmada murakkab ishni o'zi bajaradi (masalan «YouTube'da AI haqida podcast qo'y»). "
                         "Faqat ishonch oynasi ochiq qurilmada. Natija matnini aytib ber.",
           {"goal": {"type": "STRING", "description": "maqsad, o'zbekcha to'liq gap"}, "device": {"type": "STRING"}}, ["goal"]),
@@ -69,9 +72,12 @@ TOOLS = [{"functionDeclarations": [
            "app": {"type": "STRING", "description": "ilova nomi, masalan YouTube"},
            "url": {"type": "STRING", "description": "https havola"}}),
     _decl("phone_do", "Boshqa qurilmada harakat: ui_snapshot (ekranni o'qish), ui_click (index yoki text), ui_type (text, submit), "
-                      "ui_scroll (dir up|down), home, back, status, screenshot. ui_* faqat ishonch oynasida.",
+                      "ui_scroll (dir up|down), ui_tap (x,y), ui_swipe (x1,y1,x2,y2), volume (level 0-100; bo'sh = holat), flashlight (on), battery, home, back, status, screenshot. "
+                      "Hammasi faqat ishonch oynasida.",
           {"device": {"type": "STRING"}, "action": {"type": "STRING"}, "index": {"type": "INTEGER"},
-           "text": {"type": "STRING"}, "dir": {"type": "STRING"}, "submit": {"type": "BOOLEAN"}}, ["action"]),
+           "text": {"type": "STRING"}, "dir": {"type": "STRING"}, "submit": {"type": "BOOLEAN"},
+           "x": {"type": "INTEGER"}, "y": {"type": "INTEGER"}, "x1": {"type": "INTEGER"}, "y1": {"type": "INTEGER"},
+           "x2": {"type": "INTEGER"}, "y2": {"type": "INTEGER"}, "level": {"type": "INTEGER"}, "on": {"type": "BOOLEAN"}}, ["action"]),
 ]}]
 
 
@@ -152,7 +158,7 @@ def _phone_tool(bot, name: str, args: dict) -> dict:
             return {"error": "app yoki url kerak"}
     else:
         action = str(args.get("action") or "")
-        params = {k: args[k] for k in ("index", "text", "dir", "submit") if k in args}
+        params = {k: args[k] for k in ("index", "text", "dir", "submit", "x", "y", "x1", "y1", "x2", "y2", "level", "on") if k in args}
     cid, err = ctl.enqueue(hint, action, params, "agent")
     if cid is None:
         return {"error": err}
@@ -172,6 +178,12 @@ def run_tool(bot, name: str, args: dict) -> dict:
             if not t:
                 return {"error": "matn kerak"}
             return {"result": "xotiraga yozildi"} if bot.record_live_turn(t) else {"error": "yozilmadi"}
+        if name == "make_document":
+            from . import docs
+            url, msg = docs.make(bot.cfg.db_path.parent / "files", bot.router, str(args.get("kind", "")).lower(), str(args.get("request", "")))
+            if url and bot.owner_id is not None:
+                bot.record_live_turn("", f"{msg}\n{url}")
+            return {"result": msg + (". Havola chatga yozildi." if url else "")} if url else {"error": msg}
         if name in ("list_phones", "phone_open", "phone_do", "phone_task"):
             return _phone_tool(bot, name, args)
         if cc is None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-UI_ACTIONS = ("ui_snapshot", "ui_click", "ui_type", "ui_scroll")     # ekranni o'qish/bosish: FAQAT ishonch oynasida
+UI_ACTIONS = ("ui_snapshot", "ui_click", "ui_type", "ui_scroll", "ui_tap", "ui_swipe", "volume", "flashlight", "battery")     # ekranni o'qish/bosish: FAQAT ishonch oynasida
 ACTIONS = ("open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back") + UI_ACTIONS
 TRUST_ONLY = UI_ACTIONS
 ALWAYS_CONFIRM = ("screenshot",)          # slash buyrug'ida ham tasdiq so'raladi (ekran mazmuni maxfiy)
@@ -13,7 +13,8 @@ LABEL = {
     "open_app": "ilovani ochish", "open_url": "havolani ochish", "open_maps": "xaritada ochish",
     "show_message": "xabar ko'rsatish", "status": "holat so'rash", "screenshot": "ekran rasmi",
     "home": "bosh ekranga qaytish", "back": "orqaga", "ui_snapshot": "ekranni o'qish", "ui_click": "ekranda bosish",
-    "ui_type": "matn yozish", "ui_scroll": "aylantirish",
+    "ui_type": "matn yozish", "ui_scroll": "aylantirish", "ui_tap": "nuqtaga bosish", "ui_swipe": "surish",
+    "volume": "ovoz balandligi", "flashlight": "chiroq", "battery": "batareya holati",
 }
 _APP_RE = re.compile(r"^[\w .'\-]{1,40}$", re.UNICODE)
 
@@ -75,6 +76,24 @@ def validate(action: str, params: dict | None) -> dict:
         if not t:
             raise BadParams("matn bo'sh")
         return {"text": t, "submit": bool(p.get("submit"))}
+    if action in ("ui_tap", "ui_swipe"):
+        keys = ("x", "y") if action == "ui_tap" else ("x1", "y1", "x2", "y2")
+        out = {}
+        for k in keys:
+            v = p.get(k)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 10000:
+                raise BadParams(f"{k}: 0-10000 son")
+            out[k] = int(v)
+        return out
+    if action == "volume":
+        v = p.get("level")
+        if v is None:
+            return {"level": -1}
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+            raise BadParams("level 0-100")
+        return {"level": int(v)}
+    if action == "flashlight":
+        return {"on": bool(p.get("on", True))}
     if action == "ui_scroll":
         d = str(p.get("dir") or "down").lower()
         if d not in ("up", "down"):

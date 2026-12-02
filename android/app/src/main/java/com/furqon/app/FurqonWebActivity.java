@@ -16,6 +16,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
 import android.webkit.WebViewClient;
 
 /**
@@ -25,6 +26,15 @@ import android.webkit.WebViewClient;
 public class FurqonWebActivity extends Activity {
     private static final int REQ_MIC = 71;
     private static final int REQ_FILE = 72;
+    private android.view.View splash;
+
+    private void hideSplash() {
+        if (splash == null) return;
+        final android.view.View sp = splash;
+        splash = null;
+        web.setVisibility(View.VISIBLE);
+        sp.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() { @Override public void run() { sp.setVisibility(View.GONE); } }).start();
+    }
     private android.webkit.ValueCallback<Uri[]> fileCb;
     private WebView web;
     private PermissionRequest pendingPerm;
@@ -51,7 +61,21 @@ public class FurqonWebActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#050A1C"));
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        setContentView(web);
+        // Sahifa to'liq tayyor bo'lguncha logotipli qorong'i qoplama: "xira, shakli buzuq" birinchi ko'rinish yo'q
+        final android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#050A1C"));
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        splash = new android.widget.TextView(this);
+        splash.setText("FURQON");
+        splash.setTextColor(Color.parseColor("#E8B84A"));
+        splash.setTextSize(28);
+        splash.setLetterSpacing(0.25f);
+        splash.setGravity(android.view.Gravity.CENTER);
+        splash.setBackgroundColor(Color.parseColor("#050A1C"));
+        root.addView(splash, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        web.setVisibility(View.INVISIBLE);
+        setContentView(root);
+        splash.postDelayed(new Runnable() { @Override public void run() { hideSplash(); } }, 7000);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -59,6 +83,20 @@ public class FurqonWebActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "FurqonAndroid");
+        // Hujjat (pptx/docx/xlsx/pdf) havolasi: Yuklashlar papkasiga tushiradi
+        web.setDownloadListener(new android.webkit.DownloadListener() {
+            @Override public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+                try {
+                    android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(Uri.parse(url));
+                    rq.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    rq.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(url, cd, mime));
+                    ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(rq);
+                    Toast.makeText(FurqonWebActivity.this, "Yuklanmoqda… (Yuklashlar papkasi)", Toast.LENGTH_LONG).show();
+                } catch (RuntimeException e) {
+                    Toast.makeText(FurqonWebActivity.this, "Yuklab bo'lmadi", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri t = r.getUrl();
@@ -188,6 +226,10 @@ public class FurqonWebActivity extends Activity {
             return "ok";
         }
         /** Mikrofonni tayyorlaydi (rejim NORMAL, ovozsizlik o'chiriladi) va holatni matn qilib qaytaradi (tashxis uchun). */
+        /** Sahifa to'liq chizilib bo'lgach chaqiriladi. */
+        @JavascriptInterface public void ready() {
+            runOnUiThread(new Runnable() { @Override public void run() { hideSplash(); } });
+        }
         @JavascriptInterface public String micPrep() {
             try {
                 android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);

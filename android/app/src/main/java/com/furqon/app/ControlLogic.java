@@ -16,9 +16,9 @@ import java.util.regex.Pattern;
 final class ControlLogic {
     static final Set<String> ACTIONS = new HashSet<>(Arrays.asList(
         "open_app", "open_url", "open_maps", "show_message", "status", "screenshot", "home", "back",
-        "ui_snapshot", "ui_click", "ui_type", "ui_scroll"));
+        "ui_snapshot", "ui_click", "ui_type", "ui_scroll", "ui_tap", "ui_swipe", "volume", "flashlight", "battery"));
     /** Faqat ishonch oynasi ochiq bo'lganda bajariladi. */
-    static final Set<String> UI_ACTIONS = new HashSet<>(Arrays.asList("ui_snapshot", "ui_click", "ui_type", "ui_scroll"));
+    static final Set<String> UI_ACTIONS = new HashSet<>(Arrays.asList("ui_snapshot", "ui_click", "ui_type", "ui_scroll", "ui_tap", "ui_swipe", "volume", "flashlight", "battery"));
     private static final Pattern APP = Pattern.compile("^[\\p{L}\\p{N}_ .'\\-]{1,40}$");
     static final long TTL_MS = 120_000L;
 

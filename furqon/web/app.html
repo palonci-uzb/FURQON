@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="uz">
-<head>
+<head><style>html,body{background:#050a1c}html:not(.rdy) body{opacity:0}body{transition:opacity .25s}</style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#050a1c">
@@ -439,6 +439,11 @@ $("#code").onkeydown=function(e){if(e.key==="Enter")$("#lgo").click()};
 /* ---- xabarlar ---- */
 function hhmm(t){var d=new Date(t);return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function rich(el,text){ // **qalin** ni xavfsiz qo'llaydi (HTML kiritilmaydi)
+  var dl=String(text).match(/\/api\/v1\/dl\/[a-f0-9]{32}\/[\w.\-]+/);
+  if(dl){text=String(text).replace(dl[0],"").trim();var a=document.createElement("a");a.href=dl[0];a.setAttribute("download","");a.className="dl";
+    a.textContent="⬇ "+decodeURIComponent(dl[0].split("/").pop());a.style.cssText="display:inline-block;margin-top:8px;padding:8px 12px;border-radius:12px;background:rgba(232,184,74,.18);color:#ffd36b;text-decoration:none;font-weight:600";
+    var parts0=String(text).split(/\*\*(.+?)\*\*/g);parts0.forEach(function(p,i){if(!p)return;if(i%2){var b=document.createElement("b");b.textContent=p;el.appendChild(b)}else el.appendChild(document.createTextNode(p))});
+    el.appendChild(document.createElement("br"));el.appendChild(a);return}
   var parts=String(text).split(/\*\*(.+?)\*\*/g);
   parts.forEach(function(p,i){if(!p)return;if(i%2){var b=document.createElement("b");b.textContent=p;el.appendChild(b)}else el.appendChild(document.createTextNode(p))});
 }
@@ -891,12 +896,15 @@ $("#mic").onclick=lvStart;$("#chipMic").onclick=lvStart;
 
 (function(){var b=$("#trustbtn");if(b)b.onclick=openTrust;setInterval(trustPaint,1000);trustPaint()})();
 (function(){var a=$("#attach"),f=$("#imgin");if(!a||!f)return;a.onclick=function(){f.value="";f.click()};f.onchange=function(){if(f.files&&f.files[0])sendImage(f.files[0])}})();
+window.__rdy=function(){document.documentElement.classList.add("rdy");try{window.FurqonAndroid&&window.FurqonAndroid.ready&&window.FurqonAndroid.ready()}catch(e){}};
+setTimeout(window.__rdy,3500);
 /* ---- ishga tushirish ---- */
 function boot(){renderAll();loadAi();clearInterval(boot.t);boot.t=setInterval(loadAi,30000)}
 window.addEventListener("load",function(){
   try{var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor("#050a1c");if(tg.setBackgroundColor)tg.setBackgroundColor("#040813")}}catch(e){}
 });
 if(TOKEN)boot();else{renderAll();showLogin("")}
+requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(window.__rdy,150)})});
 })();
 </script>
 </body>

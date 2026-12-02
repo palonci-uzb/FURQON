@@ -73,6 +73,19 @@ def create_blueprint(notify_store, cfg) -> Blueprint:
             pass
         return jsonify({"ok": True, "messages": list(sink) or ["…"], "brain": brain})
 
+    @bp.get("/dl/<token>/<name>")
+    def download(token, name):
+        """Hujjat yuklab olish. Havola tasodifiy (128 bit) va 3 soatdan keyin o'chadi."""
+        import re as _re
+        from pathlib import Path as _P
+        from flask import send_from_directory
+        if not _re.fullmatch(r"[0-9a-f]{32}", token) or not _re.fullmatch(r"[\w.\-]{1,60}", name):
+            return jsonify({"ok": False, "error": "not_found"}), 404
+        folder = _P(cfg.db_path).parent / "files" / token
+        if not (folder / name).is_file():
+            return jsonify({"ok": False, "error": "not_found"}), 404
+        return send_from_directory(str(folder), name, as_attachment=True)
+
     @bp.post("/chat/image")
     @auth
     def chat_image():

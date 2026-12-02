@@ -105,11 +105,17 @@ def handle(bot, chat_id: int, cmd: str, arg: str) -> bool:
 
 
 def try_intent(bot, chat_id: int, text: str) -> bool:
+    from .. import docs
+    kind = docs.detect_kind(text)
+    if kind and getattr(bot, "router", None) is not None:
+        url, msg = docs.make(bot.cfg.db_path.parent / "files", bot.router, kind, text)
+        bot.reply(chat_id, f"{msg}\n{url}" if url else msg)
+        return True
     """Oddiy gapdan buyruq. Boshqaruv yoqilmagan bo'lsa False qaytaradi (xabar AI'ga ketadi). Doim tasdiq so'raydi."""
     cc = getattr(bot, "control", None)
     if cc is not None:
         from . import agent
-        if agent.wants_phone(text) and agent.trusted_devices(cc) and not text.startswith("/"):
+        if agent.wants_phone(text) and agent.trusted_devices(cc):
             m = __import__("re").search(r"\b(birinchi|ikkinchi|uchinchi|asosiy|eski|yangi)\s+(?:telefon|planshet)", text, __import__("re").I)
             hint = {"birinchi": "1", "ikkinchi": "2", "uchinchi": "3"}.get(m.group(1).lower(), m.group(1).lower()) if m else ""
             bot.reply(chat_id, agent.run_goal(bot, text, hint))

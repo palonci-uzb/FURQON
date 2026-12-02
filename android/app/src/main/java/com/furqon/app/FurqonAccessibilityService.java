@@ -50,6 +50,19 @@ public class FurqonAccessibilityService extends AccessibilityService {
         return super.onUnbind(intent);
     }
 
+    /** Boshqa ilovani ochish: xizmat kontekstidan boshlash Android 10+ ning "fonda ochish" cheklovidan o'tadi. */
+    static boolean startActivity(android.content.Intent i) {
+        FurqonAccessibilityService s = instance;
+        if (s == null) return false;
+        try {
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            s.startActivity(i);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     // ---------- ekranni o'qish / bosish (FAQAT ishonch oynasida chaqiriladi) ----------
     private static final List<AccessibilityNodeInfo> LAST = new ArrayList<>();
     private static final List<String> LAST_TXT = new ArrayList<>();
@@ -86,7 +99,10 @@ public class FurqonAccessibilityService extends AccessibilityService {
             if (l.length() > 80) l = l.substring(0, 80);
             LAST_TXT.add(l.toLowerCase());
             String kind = n.isEditable() ? "yozish" : n.isClickable() ? "tugma" : n.isScrollable() ? "ro'yxat" : "matn";
-            sb.append('[').append(i).append("] ").append(kind).append(": ").append(l).append('\n');
+            Rect rb = new Rect();
+            n.getBoundsInScreen(rb);
+            sb.append('[').append(i).append("] ").append(kind).append(": ").append(l)
+              .append(" @").append(rb.centerX()).append(',').append(rb.centerY()).append('\n');
             if (sb.length() > 5500) break;
         }
         return sb.toString();
@@ -148,6 +164,27 @@ public class FurqonAccessibilityService extends AccessibilityService {
         if (!f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return "Yozilmadi";
         if (submit && Build.VERSION.SDK_INT >= 30) f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
         return "";
+    }
+
+    static boolean tapAt(int x, int y) {
+        FurqonAccessibilityService s = instance;
+        if (s == null) return false;
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, 60));
+        return s.dispatchGesture(b.build(), null, null);
+    }
+
+    static boolean swipe(int x1, int y1, int x2, int y2) {
+        FurqonAccessibilityService s = instance;
+        if (s == null) return false;
+        Path p = new Path();
+        p.moveTo(x1, y1);
+        p.lineTo(x2, y2);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, 350));
+        return s.dispatchGesture(b.build(), null, null);
     }
 
     static synchronized String scroll(boolean down) {

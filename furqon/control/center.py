@@ -112,28 +112,12 @@ class ControlCenter:
 
     # ---------- ruxsat darvozasi ----------
     def gate(self, dev, action: str) -> str | None:
+        """Yagona qoida: buyruq FAQAT egasi shu qurilmada «Ishonch oynasi»ni ochgan vaqt ichida bajariladi.
+        Oyna ochiq bo'lsa so'ramaydi va limit qo'ymaydi; yopiq bo'lsa hech narsa o'tmaydi."""
         if self.trust_active(dev["id"]):
-            return None            # egasi o'z telefonida oynani yoqqan: so'rovsiz, limitsiz (muddat tugaguncha)
-        if action in A.TRUST_ONLY:
-            return (f"«{self.label(dev)}»da ishonch oynasi yopiq. Egasi telefonda FURQON > Sozlamalar > "
-                    f"«Ishonch oynasi»ni yoqsin.")
-        if not self.enabled():
-            return "Masofaviy boshqaruv o'chiq. Yoqish: /control on"
-        ctl = self.store.ctl(dev["id"])
-        name = self.label(dev)
-        if not ctl["allowed"]:
-            return f"«{name}» uchun boshqaruv ruxsati yo'q. Berish: /control {name} on"
-        caps = self.notify.store.caps(dev["id"])
-        if not caps.get("control"):
-            return f"«{name}» telefonidagi FURQON ilovasida «Masofaviy boshqaruv» o'chiq. Ilovada yoqing."
-        if action == "screenshot":
-            if not ctl["screenshot"]:
-                return f"Ekran rasmi «{name}» uchun o'chiq. Yoqish: /control {name} screenshot on"
-            if not caps.get("screenshot"):
-                return f"«{name}» ekran rasmiga tayyor emas (Maxsus imkoniyatlar yoqilmagan yoki Android 11 dan past)."
-        if self.store.recent_count(dev["id"], 60) >= MAX_PER_HOUR:
-            return f"«{name}» uchun soatiga {MAX_PER_HOUR} ta buyruq limiti to'ldi."
-        return None
+            return None
+        return (f"«{self.label(dev)}»da ishonch oynasi yopiq. Telefonda FURQON ilovasining yuqori panelidagi "
+                f"qalqon tugmasini bosib 5/10/60 daqiqani tanlang.")
 
     # ---------- buyruq yaratish ----------
     def submit(self, action: str, params: dict | None, hint: str = "", source: str = "slash",

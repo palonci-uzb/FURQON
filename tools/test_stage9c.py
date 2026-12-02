@@ -388,6 +388,54 @@ def web_image_goes_through_vision():
     assert c.post("/api/v1/chat/image", headers=H, json={}).status_code == 400
 
 
+@test
+def documents_pptx_docx_xlsx_pdf_and_download():
+    import json as _j
+    from furqon import docs
+    from furqon.ai import ChatResult
+    from furqon.notify.store import NotifyStore
+    db, apps, bot, api, cfg = mk()
+    specs = {
+        "pptx": {"title": "AI haqida", "slides": [{"title": "AI", "bullets": ["Kirish"]}, {"title": "Tarix", "bullets": ["1956", "2022"], "notes": "n"}]},
+        "docx": {"title": "Ariza", "sections": [{"heading": "Matn", "paragraphs": ["Salom"], "bullets": ["a", "b"]}]},
+        "xlsx": {"title": "Byudjet", "sheets": [{"name": "Oy", "rows": [["Nom", "Narx"], ["Non", 5000], ["Jami", "=SUM(B2:B2)"]]}]},
+        "pdf": {"title": "Hisobot", "sections": [{"heading": "O'zbekcha: oʻgʻ", "paragraphs": ["Matn & <test>"], "bullets": ["x"]}]},
+    }
+    cur = {}
+
+    class R:
+        def active_count(self):
+            return 1
+
+        def chat(self, messages, tier="smart", max_tokens=0, temperature=0):
+            return ChatResult("```json\n" + _j.dumps(cur["spec"]) + "\n```", "p", "m", tier, 5)
+    bot.router = R()
+    assert docs.detect_kind("AI haqida taqdimot tayyorla") == "pptx"
+    assert docs.detect_kind("oylik byudjet excel jadval qilib ber") == "xlsx"
+    assert docs.detect_kind("ariza word da yoz") == "docx"
+    assert docs.detect_kind("bugun ob-havo qanday") is None and docs.detect_kind("taqdimot qanday bo'ladi?") is None
+    folder = cfg.db_path.parent / "files"
+    store = NotifyStore(db)
+    center = SimpleNamespace(store=store, dispatcher=SimpleNamespace(tick=lambda: {}))
+    app = create_app(cfg, db, None, center)
+    c = app.test_client()
+    for kind, spec in specs.items():
+        cur["spec"] = spec
+        url, msg = docs.make(folder, bot.router, kind, "so'rov")
+        assert url and url.startswith("/api/v1/dl/"), (kind, msg)
+        r = c.get(url)
+        assert r.status_code == 200 and len(r.data) > 500 and "attachment" in r.headers["Content-Disposition"], kind
+        head = r.data[:4]
+        assert head == (b"%PDF" if kind == "pdf" else b"PK\x03\x04"), kind
+    assert c.get("/api/v1/dl/" + "0" * 32 + "/x.pdf").status_code == 404
+    assert c.get("/api/v1/dl/../../etc/passwd").status_code in (404, 308)
+    cur["spec"] = {"title": "bo'sh", "slides": []}
+    assert docs.make(folder, bot.router, "pptx", "x")[0] is None
+    cur["spec"] = specs["pptx"]
+    say(bot, "AI haqida taqdimot tayyorla")
+    assert any("/api/v1/dl/" in t for t in api.sent), api.sent[-2:]
+
+
 if __name__ == "__main__":
     sys.exit(main())
 

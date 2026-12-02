@@ -37,7 +37,7 @@ def create_blueprint(notify_store, control) -> Blueprint:
         while True:
             control.store.expire()
             # Server kaliti o'chiq bo'lsa telefonga hech narsa berilmaydi (ishonch oynasi bundan mustasno: u egasining o'z qarori)
-            ok = control.trust_active(did) or (control.enabled() and control.store.ctl(did)["allowed"])
+            ok = control.trust_active(did)
             items = control.fetch_for_device(did) if ok else []
             if items or time.time() >= end or (wait and not ok):
                 break
